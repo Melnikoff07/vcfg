@@ -8,6 +8,9 @@ ROOT = TOOLS.parents[0]
 spec = importlib.util.spec_from_file_location('compat_table', TOOLS / 'compat_table.py')
 compat = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(compat)
+spec = importlib.util.spec_from_file_location('reduce_compat_update', TOOLS / 'reduce_compat_update.py')
+reducer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reducer)
 
 
 def title(cusa, status, hardware, versions=('2.36',), **extra):
@@ -18,7 +21,7 @@ def title(cusa, status, hardware, versions=('2.36',), **extra):
 def entry(hardware, version, status, fg=0, crash=False, inert=False, **extra):
     return dict({'hardware': hardware, 'version': version, 'status': status, 'fg_active_s': fg or None,
                  'crash': crash, 'inert': inert, 'inert_reasons': [], 'first_crash_s': None,
-                 'fps_game': None, 'fps_output': None, 'last_upload_utc': '2026-12-10T10:00:00Z'}, **extra)
+                 'fps_game': None, 'fps_output': None, 'last_upload_date': '2026-12-10'}, **extra)
 
 
 SAMPLE = {
@@ -143,6 +146,14 @@ class CompatTableTest(unittest.TestCase):
         page = (ROOT / 'docs' / 'COMPATIBILITY_PLAYERS.md').read_text(encoding='utf-8')
         self.assertEqual(page, compat.render(evidence, update),
                          'run: python tools/compat_table.py')
+
+    def test_committed_update_is_reduced(self):
+        path = ROOT / 'docs' / 'compatibility-evidence-update.json'
+        text = path.read_text(encoding='utf-8')
+        self.assertEqual(text, reducer.dump(reducer.reduce(json.loads(text))),
+                         'run: python tools/reduce_compat_update.py')
+        for t in json.loads(text)['titles']:
+            self.assertEqual(set(t), {'title_id', 'status', 'entries'})
 
 
 class NotListedTest(unittest.TestCase):

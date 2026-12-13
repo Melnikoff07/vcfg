@@ -154,7 +154,7 @@ def _update_candidates(title):
         if entry.get('fps_game') and entry.get('fps_output'):
             fps = (entry['fps_game'], entry['fps_output'])
         models = _models(entry.get('hardware'))
-        base = {'version': entry['version'], 'date': (entry.get('last_upload_utc') or '')[:10] or None,
+        base = {'version': entry['version'], 'date': entry.get('last_upload_date'),
                 'flags': flags, 'fps': fps, 'reasons': list(entry.get('inert_reasons') or [])}
         out += [dict(base, column=c, known=bool(models)) for c in (models or COLUMNS)]
     return out
