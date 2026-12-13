@@ -25,7 +25,7 @@ def entry(hardware, version, status, fg=0, crash=False, inert=False, **extra):
 
 
 SAMPLE = {
-    'meta': {'release': '2.36', 'audit_date': '2026-11-02'},
+    'meta': {'release': '2.36', 'audit_date_moscow': '2026-11-02'},
     'titles': [
         title('CUSA00002', 'MIXED', 'Pro', fg_trace_elapsed_s=300, notes='FG logged; crash marker'),
         title('CUSA00001', 'FG OBSERVED', 'Base/Slim', ('2.9', '2.36')),

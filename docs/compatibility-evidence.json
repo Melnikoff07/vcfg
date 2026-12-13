@@ -1,7 +1,7 @@
 {
   "meta": {
     "release": "2.36",
-    "audit_date": "2026-11-02",
+    "audit_date_moscow": "2026-11-02",
     "vps_cutoff_utc": "2026-11-02T11:46:07Z",
     "discord_cutoff_utc": "2026-11-02T11:36:35Z",
     "attachment_records": 4798,

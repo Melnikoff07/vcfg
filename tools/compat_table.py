@@ -198,7 +198,7 @@ def _pick(cands):
 def merge(evidence, update=None):
     """Return one row dict per CUSA: columns, title status, fps, last tested, notes."""
     release = str(evidence.get('meta', {}).get('release', '?'))
-    audit_date = evidence.get('meta', {}).get('audit_date')
+    audit_date = evidence.get('meta', {}).get('audit_date_moscow')
     cands = {}
     for title in evidence.get('titles', []):
         cands.setdefault(title['title_id'], []).extend(_audit_candidates(title, release, audit_date))
