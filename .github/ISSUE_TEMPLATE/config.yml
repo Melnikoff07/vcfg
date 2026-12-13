@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help (Discord)
+    url: https://discord.gg/ARjeXpZAk
+    about: Install help, quick questions and testing chat.
+  - name: Compatibility table
+    url: https://github.com/Melnikoff07/vcfg/blob/main/docs/COMPATIBILITY_PLAYERS.md
+    about: Check if your game was already tested.

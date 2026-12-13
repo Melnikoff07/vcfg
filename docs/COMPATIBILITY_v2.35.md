@@ -1,10 +1,10 @@
 # Compatibility — v2.35 (historical)
 
-**Audit: 2 November 2026 (Moscow). This page describes v2.35 only.** For the current release see [v2.36 compatibility](COMPATIBILITY.md). [v2.35 release notes](https://github.com/Melnikoff07/vcfg/releases/tag/v2.35).
+**Audit: 2 November 2026 (CET). This page describes v2.35 only.** For the current release see [v2.36 compatibility](COMPATIBILITY.md). [v2.35 release notes](https://github.com/Melnikoff07/vcfg/releases/tag/v2.35).
 
 Reused the full SHA-256-verified archive of **4,793 original text files**. Primary v2.35 evidence comes from **874 single-version originals**, yielding **2,012 deduplicated boot/trace/crash section snapshots for 237 exact CUSA IDs**. All these originals were uploaded after the public v2.35 release. Mixed-version containers and unversioned sections are excluded, even when the launcher header says v2.35. Repeated uploads and changing snapshots are not independent users or sessions.
 
-Archive cutoffs: VPS **2 November, 14:46 MSK**; Discord **14:36 MSK**. Observations after v2.36 was released still belong to v2.35 when the runtime stamp says v2.35. No v2.36 fix or mode behavior is retroactively applied here.
+Archive cutoffs: VPS **2 November, 12:46 CET**; Discord **12:36 CET**. Observations after v2.36 was released still belong to v2.35 when the runtime stamp says v2.35. No v2.36 fix or mode behavior is retroactively applied here.
 
 ## Status definitions
 

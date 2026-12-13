@@ -6,9 +6,18 @@
 2. In the launcher, **04 PLUGIN → Triangle → DEBUG LOG ON**.
 3. Start the title, reach gameplay if possible and reproduce the issue.
 4. Reopen VCFG, **04 PLUGIN → Circle → save report**.
-5. Attach `vcfg_report.txt` from USB or `/data/vcfg_report.txt` over FTP to a [bug report](https://github.com/Melnikoff07/vcfg/issues/new?template=bug_report.md).
+5. Attach `vcfg_report.txt` from USB or `/data/vcfg_report.txt` over FTP to a [bug report](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml).
 
 Include VCFG version, CUSA ID and game update, console/firmware/GoldHEN, output resolution/HDR, Quality/Fast/Sharp and settings, reproduction steps, other plugins and whether it also happens with FG disabled. Use CUSA IDs rather than game names. A video helps for visual artifacts. Save a report before wiping settings.
+
+## Reporting and triage
+
+- Report bugs with the [bug report form](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml). The form asks for the facts that triage needs.
+- Suggest features with the [feature request form](https://github.com/Melnikoff07/vcfg/issues/new?template=feature_request.yml).
+- For quick questions and test results, use [Discord](https://discord.gg/ARjeXpZAk).
+- Maintainers sort issues with labels for console model, status, problem type and FG mode. The proposed set is in [.github/labels.yml](../.github/labels.yml).
+- Before you report, check the [compatibility table](COMPATIBILITY_PLAYERS.md). If your result is different, report it.
+- Security problems: do not open a public issue. See [SECURITY.md](../SECURITY.md).
 
 ## Code changes
 
@@ -18,5 +27,6 @@ Include VCFG version, CUSA ID and game update, console/firmware/GoldHEN, output 
 - Do not text-replace generated shader machine code or overwrite a PRX that a running title may have loaded.
 - Memory release/unregistration requires proof that GPU, command and scanout work have retired.
 - Describe target CUSA, evidence, settings and validation limits in the change.
+- After you change `docs/compatibility-evidence.json`, run `python tools/compat_table.py` to update [COMPATIBILITY_PLAYERS.md](COMPATIBILITY_PLAYERS.md). `python tools/tests/test_compat_table.py` checks that the page is current.
 
 Build instructions: [Windows](../README.md#build), [Linux/macOS Docker](../tools/docker-build/README.md).

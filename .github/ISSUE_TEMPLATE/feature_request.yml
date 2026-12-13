@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest a new feature or an improvement.
+title: "[Feature] short description"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a crash or a wrong picture, use the bug report form.
+        Use CUSA IDs, not game names.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you want?
+      description: Describe the feature and the problem that it solves.
+    validations:
+      required: true
+  - type: input
+    id: cusa
+    attributes:
+      label: CUSA IDs (if the request is for specific games)
+      placeholder: CUSA12345
+  - type: textarea
+    id: notes
+    attributes:
+      label: Other notes
+      description: Other options that you considered, links or screenshots.
