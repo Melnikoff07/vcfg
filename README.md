@@ -86,7 +86,7 @@ Your game is not listed? Test it and tell us in Discord or with the issue form.
 
 Betas are posted first in [Discord](https://discord.gg/ARjeXpZAk). Join to get early builds and to chat with testers.
 Share your result with the [game report form](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml):
-CUSA ID, console, FPS before and after, and any problems.
+game name / CUSA ID, console, FPS before and after, and any problems.
 
 ## Help and community
 
