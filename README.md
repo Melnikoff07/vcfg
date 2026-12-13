@@ -1,9 +1,44 @@
-# VCFG
+<!-- Banner: uncomment when docs/img/banner.png is added (see docs/img/README.md).
+<p align="center"><img src="docs/img/banner.png" alt="VCFG" width="800"></p>
+-->
+
+<h1 align="center">VCFG</h1>
+
+<p align="center"><b>Frame generation for PS4 games: 30 fps to 60, as a GoldHEN plugin.</b></p>
+
+<p align="center">
 
 [![Latest release](https://img.shields.io/github/v/release/Melnikoff07/vcfg)](https://github.com/Melnikoff07/vcfg/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/Melnikoff07/vcfg)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/ARjeXpZAk)
+[![Beta](https://img.shields.io/badge/beta-on%20Discord-orange?logo=discord&logoColor=white)](https://discord.gg/ARjeXpZAk)
 [![Downloads](https://img.shields.io/github/downloads/Melnikoff07/vcfg/total)](https://github.com/Melnikoff07/vcfg/releases)
+
+</p>
+
+<!-- Sponsor buttons: uncomment when GitHub Sponsors and Buy Me a Coffee are set up; replace <handle>.
+<p align="center">
+  <a href="https://github.com/sponsors/Melnikoff07"><img src="https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
+  <a href="https://buymeacoffee.com/<handle>"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
+</p>
+-->
+
+> [!WARNING]
+> VCFG is free. There is no official website and no paid version. Do not pay anyone for it.
+> VCFG is experimental. Use it at your own risk. Offline, single-player use is recommended.
+
+<!-- FG off / FG on grid: uncomment when docs/img/compare-1..4.jpg are added (see docs/img/README.md).
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/img/compare-1.jpg" width="400" alt="FG off vs FG on, example 1"><br><sub>CUSAxxxxx — FG off / FG on</sub></td>
+    <td align="center"><img src="docs/img/compare-2.jpg" width="400" alt="FG off vs FG on, example 2"><br><sub>CUSAxxxxx — FG off / FG on</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/img/compare-3.jpg" width="400" alt="FG off vs FG on, example 3"><br><sub>CUSAxxxxx — FG off / FG on</sub></td>
+    <td align="center"><img src="docs/img/compare-4.jpg" width="400" alt="FG off vs FG on, example 4"><br><sub>CUSAxxxxx — FG off / FG on</sub></td>
+  </tr>
+</table>
+-->
 
 **Current release: [v2.36](https://github.com/Melnikoff07/vcfg/releases/tag/v2.36) (1 November 2026).** For install and update details, use the release notes for the PKG you actually installed.
 
@@ -43,9 +78,15 @@ if you need a single file to share.
 
 ## Does my game work?
 
-Look up the CUSA ID of your game in the [compatibility table](docs/COMPATIBILITY_PLAYERS.md).
+See which games work, with emoji statuses and FPS: [compatibility table](docs/COMPATIBILITY_PLAYERS.md).
 The [full compatibility audit](docs/COMPATIBILITY.md) has the details and the known issues.
 Your game is not listed? Test it and tell us in Discord or with the issue form.
+
+## Try the beta
+
+Betas are posted first in [Discord](https://discord.gg/ARjeXpZAk). Join to get early builds and to chat with testers.
+Share your result with the [game report form](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml):
+game name / CUSA ID, console, FPS before and after, and any problems.
 
 ## Help and community
 
@@ -84,6 +125,33 @@ To do it again, press cross (**INSTALL**) in **04 PLUGIN**. Then fully restart t
 **Where are the logs?**
 The report is `/data/vcfg_report.txt` (or on your USB stick). The plugin log is `/data/bb_probe/probe.log`.
 The flight recorder files are `/data/bb_probe/trace-<TITLE>.txt`. A wipe or turn-off in the app keeps these logs.
+
+**Will a 30 fps game run at a steady 60?**
+VCFG doubles the frame rate of the game. You get a steady 60 only when the game holds a steady 30.
+If the game drops to 25, you see about 50. VCFG does not add a variable number of frames to fill up to 60.
+
+**Does it work with 60 fps patches?**
+Not yet. Today, when the game already runs at 60 fps, VCFG does not generate frames. We are working on support for games with 60 fps patches. Follow the progress in Discord.
+
+**I only want the FPS counter.**
+There is no FPS-counter-only mode yet. When you switch FG off for a game in the app, the app does not load VCFG for that game, so the overlay does not show either.
+In a game that works with VCFG, you can switch FG off in the in-game menu (L3+R3) and keep the overlay on. A separate FPS counter mode is on our list.
+For a simple FPS counter without frame generation, use the one in GoldHEN 2.3 or newer: **Settings → ★ GoldHEN ★ → Game Overlay**. It works without VCFG.
+
+**I see smearing around fast objects.**
+Some smearing at the edges of fast motion is a known limit of generated frames.
+Try another mode (Quality, Fast or Sharp). If it is still bad, send a report and a short video.
+
+**The overlay says FG is on, but the game does not look smoother.**
+Some games stop frame generation after a cutscene or a load, for example when the game sends more work per frame than VCFG can handle.
+Send `probe.log` from that session. The log tells us why FG stopped.
+
+**The app keeps VCFG off for my game.**
+Some games use all of the display memory before VCFG loads. Then frame generation cannot start, and the app keeps VCFG off to protect the game.
+In the [compatibility table](docs/COMPATIBILITY_PLAYERS.md), these games have the note "FG off (low memory)".
+
+**How do I remove VCFG?**
+In the app, open **04 PLUGIN** and press square (**TURN OFF**) or R2 twice (**WIPE ALL**). See "Disable / clean reset" above.
 
 ---
 

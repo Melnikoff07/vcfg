@@ -19,9 +19,9 @@ body:
   - type: input
     id: cusa
     attributes:
-      label: Game CUSA ID
-      description: Use the CUSA ID, not the game name.
-      placeholder: CUSA12345
+      label: Game name / CUSA ID
+      description: "The game name and its CUSA ID, from the game info screen. Example: Game Name / CUSA12345."
+      placeholder: Game Name / CUSA12345
     validations:
       required: true
   - type: input

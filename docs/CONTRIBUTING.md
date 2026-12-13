@@ -13,6 +13,7 @@ Include VCFG version, CUSA ID and game update, console/firmware/GoldHEN, output 
 ## Reporting and triage
 
 - Report bugs with the [bug report form](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml). The form asks for the facts that triage needs.
+- Report how a game runs (works, issues, crash) with the [game compatibility report form](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml). Maintainers use these reports to update the [compatibility table](COMPATIBILITY_PLAYERS.md).
 - Suggest features with the [feature request form](https://github.com/Melnikoff07/vcfg/issues/new?template=feature_request.yml).
 - For quick questions and test results, use [Discord](https://discord.gg/ARjeXpZAk).
 - Maintainers sort issues with labels for console model, status, problem type and FG mode. The proposed set is in [.github/labels.yml](../.github/labels.yml).

@@ -1,9 +1,44 @@
-# VCFG (по-русски)
+<!-- Banner: uncomment when docs/img/banner.png is added (see docs/img/README.md).
+<p align="center"><img src="docs/img/banner.png" alt="VCFG" width="800"></p>
+-->
+
+<h1 align="center">VCFG</h1>
+
+<p align="center"><b>Генерация кадров для игр PS4: из 30 fps в 60, плагин для GoldHEN.</b></p>
+
+<p align="center">
 
 [![Последний релиз](https://img.shields.io/github/v/release/Melnikoff07/vcfg)](https://github.com/Melnikoff07/vcfg/releases/latest)
 [![Лицензия: MIT](https://img.shields.io/github/license/Melnikoff07/vcfg)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/ARjeXpZAk)
+[![Beta](https://img.shields.io/badge/beta-on%20Discord-orange?logo=discord&logoColor=white)](https://discord.gg/ARjeXpZAk)
 [![Загрузки](https://img.shields.io/github/downloads/Melnikoff07/vcfg/total)](https://github.com/Melnikoff07/vcfg/releases)
+
+</p>
+
+<!-- Sponsor buttons: uncomment when GitHub Sponsors and Buy Me a Coffee are set up; replace <handle>.
+<p align="center">
+  <a href="https://github.com/sponsors/Melnikoff07"><img src="https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub"></a>
+  <a href="https://buymeacoffee.com/<handle>"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
+</p>
+-->
+
+> [!WARNING]
+> VCFG бесплатный. Официального сайта и платной версии нет. Никому не платите за него.
+> VCFG экспериментальный. Используйте на свой риск. Рекомендуем играть офлайн и в одиночных режимах.
+
+<!-- FG off / FG on grid: uncomment when docs/img/compare-1..4.jpg are added (see docs/img/README.md).
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/img/compare-1.jpg" width="400" alt="FG выкл. и FG вкл., пример 1"><br><sub>CUSAxxxxx — FG выкл. / FG вкл.</sub></td>
+    <td align="center"><img src="docs/img/compare-2.jpg" width="400" alt="FG выкл. и FG вкл., пример 2"><br><sub>CUSAxxxxx — FG выкл. / FG вкл.</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/img/compare-3.jpg" width="400" alt="FG выкл. и FG вкл., пример 3"><br><sub>CUSAxxxxx — FG выкл. / FG вкл.</sub></td>
+    <td align="center"><img src="docs/img/compare-4.jpg" width="400" alt="FG выкл. и FG вкл., пример 4"><br><sub>CUSAxxxxx — FG выкл. / FG вкл.</sub></td>
+  </tr>
+</table>
+-->
 
 **Актуальный релиз: [v2.36](https://github.com/Melnikoff07/vcfg/releases/tag/v2.36) (1 ноября 2026).** Перед обновлением прочитайте примечания именно к устанавливаемой версии.
 
@@ -41,9 +76,15 @@ VCFG — эксперимент. Одни игры работают хорошо
 
 ## Работает ли моя игра?
 
-Найдите CUSA ID игры в [таблице совместимости](docs/COMPATIBILITY_PLAYERS.md) (на английском).
+Смотрите, какие игры работают: статусы в эмодзи и FPS — в [таблице совместимости](docs/COMPATIBILITY_PLAYERS.md) (на английском).
 Подробности и известные проблемы — в [полном аудите совместимости](docs/COMPATIBILITY.md).
 Игры нет в таблице? Проверьте её и напишите в Discord или через форму issue.
+
+## Попробовать бету
+
+Беты сначала выходят в [Discord](https://discord.gg/ARjeXpZAk). Заходите, чтобы получать ранние сборки и общаться с тестерами.
+Расскажите о результате через [форму отчёта об игре](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml):
+название игры / CUSA ID, консоль, FPS до и после, проблемы.
 
 ## Помощь и сообщество
 
@@ -76,6 +117,33 @@ VCFG — эксперимент. Одни игры работают хорошо
 **Где логи?**
 Отчёт — `/data/vcfg_report.txt` (или на флешке). Лог плагина — `/data/bb_probe/probe.log`.
 Файлы бортового самописца — `/data/bb_probe/trace-<TITLE>.txt`. Отключение и очистка в приложении эти логи сохраняют.
+
+**Будет ли игра на 30 fps идти ровно на 60?**
+VCFG удваивает частоту кадров игры. Ровные 60 будут, только если игра держит ровные 30.
+Если игра проседает до 25, вы увидите около 50. VCFG не добавляет переменное число кадров, чтобы добить до 60.
+
+**Работает ли VCFG вместе с патчами на 60 fps?**
+Пока нет. Сейчас, если игра уже идёт на 60 fps, VCFG не генерирует кадры. Мы работаем над поддержкой игр с патчами на 60 fps. Следите за новостями в Discord.
+
+**Мне нужен только счётчик FPS.**
+Отдельного режима «только счётчик FPS» пока нет. Если выключить FG для игры в приложении, приложение не загружает VCFG для этой игры, и оверлея тоже не будет.
+В игре, которая работает с VCFG, можно выключить FG во внутриигровом меню (L3+R3) и оставить оверлей. Отдельный режим счётчика FPS у нас в планах.
+Для простого счётчика FPS без генерации кадров используйте счётчик из GoldHEN 2.3 и новее: **Settings → ★ GoldHEN ★ → Game Overlay**. Он работает без VCFG.
+
+**Вокруг быстрых объектов видны размытия.**
+Небольшие размытия на краях быстрого движения — известное ограничение сгенерированных кадров.
+Попробуйте другой режим (Quality, Fast или Sharp). Если всё ещё плохо, пришлите отчёт и короткое видео.
+
+**Оверлей пишет, что FG включена, но плавнее не стало.**
+В некоторых играх генерация останавливается после ролика или загрузки, например когда игра отправляет за кадр больше работы, чем VCFG может обработать.
+Пришлите `probe.log` из этой сессии: в логе видно, почему FG остановилась.
+
+**Приложение держит VCFG выключенным для моей игры.**
+Некоторые игры занимают всю видеопамять до загрузки VCFG. Тогда генерация не может стартовать, и приложение держит VCFG выключенным, чтобы не уронить игру.
+В [таблице совместимости](docs/COMPATIBILITY_PLAYERS.md) у таких игр есть заметка «FG off (low memory)».
+
+**Как удалить VCFG?**
+В приложении откройте **04 PLUGIN** и нажмите квадрат (**TURN OFF**) или дважды R2 (**WIPE ALL**). Подробнее — в пункте «Отключение и очистка» выше.
 
 ---
 
