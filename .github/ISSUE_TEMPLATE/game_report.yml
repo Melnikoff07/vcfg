@@ -11,10 +11,16 @@ body:
 
         Quick help: [Discord](https://discord.gg/ARjeXpZAk).
   - type: input
+    id: game
+    attributes:
+      label: Game name
+    validations:
+      required: true
+  - type: input
     id: cusa
     attributes:
-      label: CUSA ID
-      description: "CUSA and five digits, from the game info screen. Do not write the game name."
+      label: Game CUSA ID
+      description: "Format is CUSA and five digits, from the game info screen."
       placeholder: CUSA12345
     validations:
       required: true

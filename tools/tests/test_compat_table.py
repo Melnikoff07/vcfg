@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import pathlib
+import tempfile
 import unittest
 
 TOOLS = pathlib.Path(__file__).resolve().parents[1]
@@ -11,6 +12,8 @@ spec.loader.exec_module(compat)
 spec = importlib.util.spec_from_file_location('reduce_compat_update', TOOLS / 'reduce_compat_update.py')
 reducer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reducer)
+TEMP = ROOT / 'build' / 'tests'
+TEMP.mkdir(parents=True, exist_ok=True)
 
 
 def title(cusa, status, hardware, versions=('2.36',), **extra):
@@ -51,6 +54,8 @@ UPDATE = {
             entry('Pro', '2.36', 'FG INACTIVE', inert=True, inert_reasons=['FG turned off', 'low memory'])]},
     ],
 }
+
+NAMES = {'CUSA00001': 'Zeta', 'CUSA00002': 'Alpha', 'CUSA00005': 'Beta', 'CUSA00006': None}
 
 
 def rows_by_cusa(evidence, update=None):
@@ -115,36 +120,48 @@ class CompatTableTest(unittest.TestCase):
         self.assertEqual(r7['note'], 'Pro: FG off (low memory)')
 
     def test_render_layout_summary_and_sorting(self):
-        text = compat.render(SAMPLE, UPDATE)
+        text = compat.render(SAMPLE, NAMES, UPDATE)
         self.assertTrue(text.startswith('<!-- Generated file. Do not edit by hand. -->\n'
                                         '<!-- Regenerate: python tools/compat_table.py -->\n'))
-        self.assertIn('| CUSA | Base/Slim | Pro | FPS (before -> after) | Last tested | Notes |', text)
+        self.assertIn('| Game | CUSA | Base/Slim | Pro | FPS (before -> after) | Last tested | Notes |', text)
         self.assertIn('**1 works / 3 with issues / 1 crash / 1 need testing / 1 not supported** (7 games)', text)
         self.assertIn(compat.REPORT_FORM, text)
         self.assertIn(compat.DISCORD, text)
         table = text.split('## Games')[1]
-        order = [line.split(' | ')[0][2:] for line in table.splitlines() if line.startswith('| CUSA0')]
-        # by status, then by CUSA ID
+        order = [line.split(' | ')[1] for line in table.splitlines() if line.startswith('| ') and 'CUSA0' in line]
+        # by status, then by name; unnamed games go last within their status
         self.assertEqual(order, ['CUSA00001', 'CUSA00002', 'CUSA00005', 'CUSA00007',
                                  'CUSA00006', 'CUSA00003', 'CUSA00004'])
-        self.assertIn('| CUSA00005 | 💥 Crashes | ✅ Works | 30 -> 60 | 2.37-beta19 (2026-12-10) |', text)
-        self.assertIn('| CUSA00001 | ✅ Works | - | - | 2.36 (2026-11-02) | - |', text)
+        self.assertIn('| Beta | CUSA00005 | 💥 Crashes | ✅ Works | 30 -> 60 | 2.37-beta19 (2026-12-10) |', text)
+        self.assertIn('| - | CUSA00006 |', text)
+        self.assertIn('| Zeta | CUSA00001 | ✅ Works | - | - | 2.36 (2026-11-02) | - |', text)
 
-    def test_page_lists_cusa_ids_only(self):
-        text = compat.render(SAMPLE, UPDATE)
-        self.assertNotIn('Game |', text)
-        rows = [line for line in text.splitlines() if line.startswith('| ') and not line.startswith('| CUSA |')]
-        self.assertTrue(rows)
-        for line in rows:
-            self.assertRegex(line, r'^\| CUSA\d{5} \| ')
-        self.assertFalse(hasattr(compat, 'load_titles'))
-        self.assertFalse((ROOT / 'docs' / 'cusa_titles.json').exists())
+    def test_titles_file_allows_missing_names_and_escapes(self):
+        with tempfile.TemporaryDirectory(dir=TEMP) as d:
+            path = pathlib.Path(d) / 'cusa_titles.json'
+            self.assertIsNone(compat.load_titles(path))
+            path.write_text(json.dumps({'CUSA00001': 'Sample A|B', 'CUSA00002': None}), encoding='utf-8')
+            names = compat.load_titles(path)
+            self.assertIsNone(names['CUSA00002'])
+            text = compat.render(SAMPLE, names)
+            self.assertIn(r'| Sample A\|B | CUSA00001 | ✅ Works |', text)
+            self.assertIn('| - | CUSA00002 |', text)
+
+    def test_names_cover_every_listed_cusa(self):
+        names = compat.load_titles(ROOT / 'docs' / 'cusa_titles.json')
+        evidence = json.loads((ROOT / 'docs' / 'compatibility-evidence.json').read_text(encoding='utf-8'))
+        update = compat.load_json(ROOT / 'docs' / 'compatibility-evidence-update.json', required=False)
+        listed = {r['cusa'] for r in compat.merge(evidence, update)}
+        self.assertEqual(listed - set(names), set())
+        for name in filter(None, names.values()):
+            self.assertNotRegex(name, '[™®]')
 
     def test_committed_page_is_up_to_date(self):
         evidence = json.loads((ROOT / 'docs' / 'compatibility-evidence.json').read_text(encoding='utf-8'))
         update = compat.load_json(ROOT / 'docs' / 'compatibility-evidence-update.json', required=False)
+        names = compat.load_titles(ROOT / 'docs' / 'cusa_titles.json')
         page = (ROOT / 'docs' / 'COMPATIBILITY_PLAYERS.md').read_text(encoding='utf-8')
-        self.assertEqual(page, compat.render(evidence, update),
+        self.assertEqual(page, compat.render(evidence, names, update),
                          'run: python tools/compat_table.py')
 
     def test_committed_update_is_reduced(self):
