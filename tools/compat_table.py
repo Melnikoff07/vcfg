@@ -2,13 +2,13 @@
 
 Reads docs/compatibility-evidence.json (the v2.36 audit) and, if present,
 docs/compatibility-evidence-update.json (reports after the audit), and writes
-docs/COMPATIBILITY_PLAYERS.md. Game names come from docs/cusa_titles.json
-({"CUSA12345": "Name" or null}). Python 3 standard library only.
+docs/COMPATIBILITY_PLAYERS.md. Games are listed by CUSA ID only, never by name.
+Python 3 standard library only.
 
 For each console column the newest VCFG version with evidence wins. Older
 evidence stays in the JSON files as history.
 
-Usage: python tools/compat_table.py [--evidence PATH] [--update PATH] [--titles PATH] [--out PATH]
+Usage: python tools/compat_table.py [--evidence PATH] [--update PATH] [--out PATH]
 """
 import argparse
 import json
@@ -19,7 +19,6 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DEFAULT_EVIDENCE = ROOT / 'docs' / 'compatibility-evidence.json'
 DEFAULT_UPDATE = ROOT / 'docs' / 'compatibility-evidence-update.json'
-DEFAULT_TITLES = ROOT / 'docs' / 'cusa_titles.json'
 DEFAULT_OUT = ROOT / 'docs' / 'COMPATIBILITY_PLAYERS.md'
 
 REPORT_FORM = 'https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml'
@@ -234,16 +233,6 @@ def merge(evidence, update=None):
     return rows
 
 
-def load_titles(path):
-    path = pathlib.Path(path)
-    if not path.is_file():
-        return None
-    data = json.loads(path.read_text(encoding='utf-8'))
-    if not isinstance(data, dict):
-        raise ValueError(f'{path}: expected an object that maps CUSA IDs to names')
-    return {str(k): (str(v) if v else None) for k, v in data.items()}
-
-
 def _cell(text):
     return str(text).replace('|', r'\|').replace('\n', ' ')
 
@@ -252,18 +241,17 @@ def _label(status):
     return status if status == NOT_TESTED else f'{EMOJI[status]} {status}'
 
 
-def sort_key(row, names):
-    name = (names or {}).get(row['cusa'])
-    return (ORDER.index(row['status']), name is None, (name or '').casefold(), row['cusa'])
+def sort_key(row):
+    return (ORDER.index(row['status']), row['cusa'])
 
 
-def render(evidence, names=None, update=None):
+def render(evidence, update=None):
     rows = merge(evidence, update)
-    rows.sort(key=lambda r: sort_key(r, names))
+    rows.sort(key=sort_key)
     counts = {s: sum(r['status'] == s for r in rows) for s in ORDER}
     summary = ' / '.join(f'{counts[s]} {SUMMARY_WORDS[s]}' for s in ORDER)
     release = str(evidence.get('meta', {}).get('release', '?'))
-    header = ['Game', 'CUSA', 'Base/Slim', 'Pro', 'FPS (before -> after)', 'Last tested', 'Notes']
+    header = ['CUSA', 'Base/Slim', 'Pro', 'FPS (before -> after)', 'Last tested', 'Notes']
     lines = [
         '<!-- Generated file. Do not edit by hand. -->',
         '<!-- Regenerate: python tools/compat_table.py -->',
@@ -304,7 +292,7 @@ def render(evidence, names=None, update=None):
     for r in rows:
         fps = f"{r['fps'][0]} -> {r['fps'][1]}" if r['fps'] else '-'
         tested = r['version'] + (f" ({r['date']})" if r['date'] else '')
-        row = [(names or {}).get(r['cusa']) or '-', r['cusa'],
+        row = [r['cusa'],
                _label(r['columns']['Base/Slim']), _label(r['columns']['Pro']),
                fps, tested, r['note'] or '-']
         lines.append('| ' + ' | '.join(_cell(c) for c in row) + ' |')
@@ -322,18 +310,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--evidence', default=str(DEFAULT_EVIDENCE))
     parser.add_argument('--update', default=str(DEFAULT_UPDATE))
-    parser.add_argument('--titles', default=str(DEFAULT_TITLES))
     parser.add_argument('--out', default=str(DEFAULT_OUT))
     args = parser.parse_args(argv)
 
     evidence = load_json(args.evidence)
     update = load_json(args.update, required=False)
-    names = load_titles(args.titles)
-    text = render(evidence, names, update)
+    text = render(evidence, update)
     out = pathlib.Path(args.out)
     with open(out, 'w', encoding='utf-8', newline='\n') as stream:
         stream.write(text)
-    count = sum(1 for line in text.splitlines() if re.search(r'\| CUSA\d{5} \|', line))
+    count = sum(1 for line in text.splitlines() if re.match(r'\| CUSA\d{5} \|', line))
     print(f'wrote {out} ({count} games)')
     return 0
 
