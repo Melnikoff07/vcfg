@@ -1,0 +1,96 @@
+name: Game compatibility report
+description: Tell us how a game runs with VCFG (works, has issues, crashes).
+title: "[CUSAxxxxx] compatibility"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing. Use this form for a compatibility result. For a crash or a visual bug that needs investigation, use the [bug report form](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml).
+
+        **Do not post PSN IDs, account names or IP addresses.** Remove them from files and screenshots before you attach them.
+
+        Quick help: [Discord](https://discord.gg/ARjeXpZAk).
+  - type: input
+    id: game
+    attributes:
+      label: Game name
+    validations:
+      required: true
+  - type: input
+    id: cusa
+    attributes:
+      label: Game CUSA ID
+      description: "Format is CUSA and five digits, from the game info screen."
+      placeholder: CUSA12345
+    validations:
+      required: true
+  - type: input
+    id: game_version
+    attributes:
+      label: Game update version
+      placeholder: "1.05"
+    validations:
+      required: true
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console model
+      options:
+        - Base
+        - Slim
+        - Pro
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and GoldHEN version
+      placeholder: "firmware x.xx / GoldHEN x.x"
+    validations:
+      required: true
+  - type: input
+    id: vcfg_version
+    attributes:
+      label: VCFG version
+      description: A beta build or a release. Write the exact version.
+      placeholder: "2.36"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Works with issues
+        - Crashes
+        - Does not start FG
+    validations:
+      required: true
+  - type: input
+    id: fps
+    attributes:
+      label: FPS before and after
+      description: FPS with FG off and with FG on. The Overlay setting in the app shows the FPS.
+      placeholder: "30 -> 60"
+  - type: dropdown
+    id: fg_mode
+    attributes:
+      label: FG mode
+      options:
+        - Quality
+        - Fast
+        - Sharp
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Where in the game you tested, artifacts you saw, settings you changed.
+  - type: textarea
+    id: files
+    attributes:
+      label: Screenshots and probe.log
+      description: Drag and drop screenshots (FG off and FG on, same spot) and /data/bb_probe/probe.log here. Check that no PSN name or notification is visible. Do not post PSN IDs or IP addresses.

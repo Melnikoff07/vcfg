@@ -1,0 +1,4281 @@
+{
+  "meta": {
+    "kind": "post-audit update",
+    "base_audit": "compatibility-evidence.json (v2.36 audit, 2 November 2026)",
+    "evidence_after_utc": {
+      "uploads": "2026-11-02T11:46:07Z",
+      "chat": "2026-11-02T11:36:35Z"
+    },
+    "collected_through_utc": "2026-12-13T20:15:52Z",
+    "eligible_versions": "2.36 and 2.37 betas with a runtime version stamp",
+    "rules": "Same status rules as COMPATIBILITY.md: FG OBSERVED needs generated frames still seen >= 120 s after start and no crash/inactive observation; telemetry symptom flags are not computed in this update. Crash markers come from boot/trace sections and build-stamped crash dumps. Console model comes only from the runtime neo marker of the same upload. FPS = median game/output rate over FG-on windows, kept only if game >= 10 fps and output >= 1.2x game.",
+    "sources": {
+      "text_files_read": 1182,
+      "zip_bundles_read": 78,
+      "unique_runtime_sections": 1365,
+      "eligible_sections": 818,
+      "eligible_sections_by_source": {
+        "uploads": 807,
+        "chat": 11
+      },
+      "excluded_sections": {
+        "older_or_unknown_version": 175,
+        "crash_dump_without_build_stamp": 139,
+        "unversioned": 233
+      },
+      "chat_messages_read": 1449,
+      "chat_log_attachments": 1,
+      "oldest_upload_in_snapshot_utc": "2026-11-28"
+    },
+    "title_count": 138,
+    "status_counts": {
+      "FG INACTIVE": 38,
+      "MIXED": 19,
+      "FG OBSERVED": 40,
+      "INSUFFICIENT": 5,
+      "CRASH LOGGED": 12,
+      "SHORT FG TRACE": 24
+    },
+    "reduced": "Reduced by tools/reduce_compat_update.py to the per CUSA, console and version aggregates that tools/compat_table.py uses."
+  },
+  "titles": [
+    {
+      "title_id": "CUSA00004",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00010",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00018",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 102,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00093",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 6,
+          "fg_active_s": 54,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 627,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00107",
+      "status": "INSUFFICIENT",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00128",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 248,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00265",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 8,
+          "fg_active_s": 4272,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00341",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 15,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-28"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 18,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-01"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 122,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 2370,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00362",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 367,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00411",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 20,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta18",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 6,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 399.131,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 1414,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00416",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 920,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 59,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00419",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 49,
+          "fg_active_s": 4583,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode gave up",
+            "FG turned off"
+          ],
+          "fps_game": 24,
+          "fps_output": 48,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta18",
+          "status": "CRASH LOGGED",
+          "observations": 3,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 95.064,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 6,
+          "fg_active_s": 399,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 2817,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00435",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 80,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": null
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": null
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00462",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 6,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00512",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 43,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00552",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "MIXED",
+          "observations": 2,
+          "fg_active_s": 145,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00556",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 8,
+          "fg_active_s": 3272,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-28"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 331,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00744",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 165,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00781",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00900",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 8,
+          "fg_active_s": 120,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA00917",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 35,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA01004",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 2651,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA01015",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 15,
+          "fg_active_s": 2122,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 34,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA01073",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 3605,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 29,
+          "fps_output": 41,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA01154",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA01967",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-07"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta18",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02092",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 4,
+          "fg_active_s": 8,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02152",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 1116,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02299",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 6,
+          "fg_active_s": 848,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-04"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 2145,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": 30,
+          "fps_output": 43,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02320",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 66,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02344",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 275,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02389",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 7275,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02412",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 151,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02703",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 1600,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA02902",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 7649,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03004",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 3,
+          "fg_active_s": 65,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 29,
+          "fps_output": 59,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03041",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 12,
+          "fg_active_s": 7363,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 24,
+          "fps_output": 47,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03173",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 248,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 390,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 1,
+          "fg_active_s": 3427,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03214",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 4,
+          "fg_active_s": 11,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03275",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 4,
+          "fg_active_s": 15,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03388",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 6126,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03946",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA03952",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta18",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA04865",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 11,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA04907",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 2,
+          "fg_active_s": 26,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA05532",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 2,
+          "fg_active_s": 16,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 18,
+          "fg_active_s": 16,
+          "crash": true,
+          "first_crash_s": 15.39,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA05573",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 1,
+          "fg_active_s": 1970,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA05597",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 4278,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06014",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 339,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06381",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 576,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06417",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 674,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06534",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "SHORT FG TRACE",
+          "observations": 3,
+          "fg_active_s": 84,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": null
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 18,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06536",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06569",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "buffer format not supported"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA06886",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07211",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07319",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 11,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07408",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 190,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 28,
+          "fps_output": 49,
+          "last_upload_date": "2026-11-29"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 201,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 26,
+          "fps_output": 51,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07410",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 1,
+          "fg_active_s": 862,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 59,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 877,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-03"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 1357,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 29,
+          "fps_output": 57,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07412",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07820",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 25,
+          "fg_active_s": 67,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "safe mode",
+            "low memory"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta18",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 2.999,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "CRASH LOGGED",
+          "observations": 10,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 2.977,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 3,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA07823",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "HDR on"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "HDR on",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA08004",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA08218",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 10,
+          "crash": true,
+          "first_crash_s": 69.635,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA08519",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 27,
+          "fg_active_s": 4401,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "safe mode gave up"
+          ],
+          "fps_game": 24,
+          "fps_output": 49,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta17",
+          "status": "CRASH LOGGED",
+          "observations": 5,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 5.559,
+          "inert": true,
+          "inert_reasons": [
+            "buffer setup failed",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta18",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 230,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 16,
+          "fg_active_s": 26,
+          "crash": true,
+          "first_crash_s": 5.584,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 44,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 29,
+          "fps_output": 58,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA08779",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA08809",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 2842,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 28,
+          "fps_output": 56,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA09171",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 843,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA09175",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode gave up"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 3,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 726,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 58,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA09176",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 1895,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA09303",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 340,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 26,
+          "fps_output": 52,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA09665",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 107,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 56,
+          "last_upload_date": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA10213",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA10249",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 4,
+          "fg_active_s": 2127,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-28"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "HDR on"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA10300",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 4847,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA10812",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 271,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 2,
+          "fg_active_s": 48,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA11253",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "buffer setup failed",
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA11260",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 6,
+          "fg_active_s": 328,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": 28,
+          "fps_output": 56,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA11379",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 1,
+          "fg_active_s": 202,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA11454",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta18",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA11456",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 18,
+          "fg_active_s": 4156,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode"
+          ],
+          "fps_game": 20,
+          "fps_output": 39,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 470,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-03"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 13,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta18",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA11560",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 10,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA12555",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 6,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA13285",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 77,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA13323",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 16,
+          "fg_active_s": 555,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode gave up",
+            "FG turned off"
+          ],
+          "fps_game": 29,
+          "fps_output": 58,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 19,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 13,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "safe mode gave up",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta14",
+          "status": "CRASH LOGGED",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-29"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA13483",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 3,
+          "fg_active_s": 195714,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA13801",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 895,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta18",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA14046",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 566,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA14204",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 1890,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA14655",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA14893",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 181,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 20,
+          "fps_output": 36,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA14927",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA15081",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "HDR on",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-01"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA16579",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 8,
+          "fg_active_s": 50,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 30,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA16596",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 9,
+          "fg_active_s": 679,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode gave up"
+          ],
+          "fps_game": 29,
+          "fps_output": 58,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta17",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 126.492,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta18",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 2505,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 2498,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 20,
+          "fps_output": 40,
+          "last_upload_date": "2026-12-09"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta17",
+          "status": "MIXED",
+          "observations": 6,
+          "fg_active_s": 203,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-08"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta18",
+          "status": "MIXED",
+          "observations": 4,
+          "fg_active_s": 198,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-08"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA17416",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA17722",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 8,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off",
+            "safe mode gave up"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 6,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA17776",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA18723",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 728,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-02"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta17",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 498,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 5,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode gave up"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA18740",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 3,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA19515",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 20,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA20594",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA22062",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA23090",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "buffer setup failed",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA23265",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 806,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 29,
+          "fps_output": 59,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA23978",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA24705",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 45,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA26613",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA28430",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 16,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA28561",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 60,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA29533",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta14",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA29578",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA31340",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 3,
+          "fg_active_s": 15,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA31991",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 14,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA32328",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA32709",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA32836",
+      "status": "INSUFFICIENT",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA33151",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 1864,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA33388",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 6,
+          "fg_active_s": 119,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 29,
+          "fps_output": 59,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta17",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-08"
+        },
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "safe mode",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA33609",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 3,
+          "fg_active_s": 59,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA34254",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 3,
+          "fg_active_s": 23,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 23,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA34384",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG INACTIVE",
+          "observations": 1,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 1538,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA34386",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 1,
+          "fg_active_s": 302,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA35016",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-11"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA35761",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 7,
+          "fg_active_s": 22,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA36582",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 26,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA36843",
+      "status": "MIXED",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "MIXED",
+          "observations": 9,
+          "fg_active_s": 939,
+          "crash": true,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "FG turned off"
+          ],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA36876",
+      "status": "FG OBSERVED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta19",
+          "status": "FG OBSERVED",
+          "observations": 2,
+          "fg_active_s": 192,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-13"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA37321",
+      "status": "CRASH LOGGED",
+      "entries": [
+        {
+          "hardware": "Pro",
+          "version": "2.37-beta16",
+          "status": "CRASH LOGGED",
+          "observations": 5,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 110.482,
+          "inert": true,
+          "inert_reasons": [
+            "low memory",
+            "resolution not supported",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        },
+        {
+          "hardware": "unknown",
+          "version": "2.37-beta16",
+          "status": "CRASH LOGGED",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": true,
+          "first_crash_s": 110.482,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "low memory"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA39369",
+      "status": "INSUFFICIENT",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 3,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA39420",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 3,
+          "fg_active_s": 19,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA40994",
+      "status": "INSUFFICIENT",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta19",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA42378",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 2,
+          "fg_active_s": 35,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-12"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA45599",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 1,
+          "fg_active_s": 25,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA48576",
+      "status": "INSUFFICIENT",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "INSUFFICIENT",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA51101",
+      "status": "SHORT FG TRACE",
+      "entries": [
+        {
+          "hardware": "unknown",
+          "version": "2.36",
+          "status": "SHORT FG TRACE",
+          "observations": 4,
+          "fg_active_s": 24,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-09"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA57220",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.36",
+          "status": "FG OBSERVED",
+          "observations": 6,
+          "fg_active_s": 1035,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": false,
+          "inert_reasons": [],
+          "fps_game": 30,
+          "fps_output": 60,
+          "last_upload_date": "2026-12-12"
+        },
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 2,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "HDR on",
+            "FG turned off"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "title_id": "CUSA57767",
+      "status": "FG INACTIVE",
+      "entries": [
+        {
+          "hardware": "Base/Slim",
+          "version": "2.37-beta16",
+          "status": "FG INACTIVE",
+          "observations": 4,
+          "fg_active_s": null,
+          "crash": false,
+          "first_crash_s": null,
+          "inert": true,
+          "inert_reasons": [
+            "FG turned off",
+            "safe mode"
+          ],
+          "fps_game": null,
+          "fps_output": null,
+          "last_upload_date": "2026-12-04"
+        }
+      ]
+    }
+  ]
+}

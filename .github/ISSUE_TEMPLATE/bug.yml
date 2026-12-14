@@ -1,0 +1,110 @@
+name: Bug report
+description: A game crashes, freezes or looks wrong with VCFG.
+title: "[CUSAxxxxx] short description"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. The report file answers most questions, so please attach it.
+        1. In the VCFG app, open tab **04 PLUGIN**. Press **triangle** until it shows **DEBUG LOG ON**.
+        2. Start the game and make the problem occur again. A crash is fine.
+        3. Open VCFG again, tab **04 PLUGIN**, and press **circle** (save report).
+        4. Attach `vcfg_report.txt`. It is on your USB stick, or at `/data/vcfg_report.txt` over FTP.
+           If you can, also attach `/data/bb_probe/probe.log`.
+
+        **Do not post PSN IDs, account names or IP addresses.** Remove them from files before you attach them.
+
+        Quick help: [Discord](https://discord.gg/ARjeXpZAk).
+  - type: input
+    id: cusa
+    attributes:
+      label: Game name / CUSA ID
+      description: "The game name and its CUSA ID, from the game info screen. Example: Game Name / CUSA12345."
+      placeholder: Game Name / CUSA12345
+    validations:
+      required: true
+  - type: input
+    id: game_version
+    attributes:
+      label: Game update version
+      placeholder: "1.05"
+    validations:
+      required: true
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console model
+      options:
+        - Base
+        - Slim
+        - Pro
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and GoldHEN version
+      placeholder: "firmware x.xx / GoldHEN x.x"
+    validations:
+      required: true
+  - type: input
+    id: vcfg_version
+    attributes:
+      label: VCFG version
+      placeholder: "2.36"
+    validations:
+      required: true
+  - type: input
+    id: vcfg_id
+    attributes:
+      label: VCFG ID
+      description: The 6-character report ID that the app shows after you save the report, if it shows one.
+  - type: dropdown
+    id: fg_mode
+    attributes:
+      label: FG mode
+      options:
+        - Quality
+        - Fast
+        - Sharp
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened
+      description: For example, the game closes or freezes, the console restarts, the picture looks wrong, or there is no frame generation. If the picture looks wrong, add the output resolution and HDR setting.
+    validations:
+      required: true
+  - type: dropdown
+    id: fg_off
+    attributes:
+      label: Does the problem also occur with FG off in the app?
+      options:
+        - "Yes"
+        - "No"
+        - Did not test
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, and how often the problem occurs.
+    validations:
+      required: true
+  - type: input
+    id: other_plugins
+    attributes:
+      label: Other plugins or game patches
+      description: Plugins or patches that are on for this game. Write "none" if there are none.
+  - type: textarea
+    id: files
+    attributes:
+      label: vcfg_report.txt and probe.log
+      description: Drag and drop vcfg_report.txt and /data/bb_probe/probe.log here. A video helps if the picture looks wrong.
+    validations:
+      required: true
