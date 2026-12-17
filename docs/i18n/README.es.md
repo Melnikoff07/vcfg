@@ -66,7 +66,7 @@ VCFG añade fotogramas generados a los juegos de PS4. Un juego a 30 fps se muest
 Es un plugin de GoldHEN con una aplicación. La aplicación instala el plugin y lo configura para cada juego.
 Puedes activar o desactivar la generación de fotogramas (FG) en cada juego.
 
-VCFG es experimental. Algunos juegos van bien, otros muestran artefactos y otros se cierran.
+VCFG es experimental. Algunos juegos van bien, otros muestran artefactos y otros fallan y se cierran.
 
 ## Requisitos
 
@@ -110,7 +110,7 @@ Para quitar VCFG, consulta [Desactivar o eliminar VCFG](#desactivar-o-eliminar-v
 Para actualizar, instala **VCFG_v2.37.pkg** desde [la página de la versión](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), abre VCFG desde la pantalla de inicio y después cierra el juego por completo y vuelve a iniciarlo.
 Deja activo un solo plugin de VCFG.
 
-La FG queda desactivada en **CUSA10237** y **CUSA19035**: no tienen memoria de vídeo libre.
+La FG queda desactivada en **CUSA10237** y **CUSA19035**. Por ahora no son compatibles.
 
 La lista completa de cambios y limitaciones está en las notas de la versión. Versiones anteriores: [CHANGELOG.md](../../CHANGELOG.md) (en inglés).
 
@@ -138,7 +138,7 @@ Haz preguntas y comparte tus pruebas en [Discord](https://discord.gg/ARjeXpZAk).
 
 1. En la aplicación, abre la pestaña **04 PLUGIN** y pulsa triángulo (**DEBUG LOG**) para activar el registro de depuración.
 2. Inicia el juego y haz que el problema vuelva a ocurrir.
-3. Vuelve a la aplicación y pulsa círculo (**REPORT**) para guardar un informe. Si la aplicación muestra un ID de informe de 6 caracteres (VCFG ID), apúntalo.
+3. Vuelve a la aplicación y pulsa círculo (**REPORT**) para guardar un informe. Si la aplicación muestra un ID de informe (`ID: #...`), apúntalo. Apunta también el **VCFG ID** que aparece en la cabecera de la aplicación.
 4. Abre el [formulario de errores](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml) y adjunta `vcfg_report.txt`. Está en tu memoria USB o en `/data/vcfg_report.txt` por FTP. Si puedes, adjunta también `/data/bb_probe/probe.log`.
 
 > [!IMPORTANT]
@@ -191,8 +191,8 @@ Si el juego baja a 25, verás unos 50. VCFG no añade un número variable de fot
 
 ### ¿Funciona con parches de 60 fps?
 
-Todavía no. Hoy, cuando el juego ya va a 60 fps, VCFG no genera fotogramas.
-Estamos trabajando en la compatibilidad con juegos que usan parches de 60 fps. Sigue el avance en Discord.
+Por defecto, no: cuando un juego ya va a 60 fps, VCFG normalmente no genera fotogramas.
+Para usar la FG de todos modos, activa **Force FG** en el menú dentro del juego. Entonces el juego se limita a 30 fps y la FG genera hasta 60. Las comprobaciones de seguridad aún pueden desactivar la FG.
 
 ### Solo quiero el contador de FPS
 

@@ -110,7 +110,7 @@ Pour retirer VCFG, voir [Désactiver ou supprimer VCFG](#désactiver-ou-supprime
 Pour mettre à jour, installez **VCFG_v2.37.pkg** depuis [la page de la version](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), lancez VCFG depuis l'écran d'accueil, puis fermez complètement le jeu et relancez-le.
 Ne gardez qu'un seul plugin VCFG actif.
 
-La FG reste désactivée pour **CUSA10237** et **CUSA19035** : ils n'ont plus de mémoire vidéo libre.
+La FG reste désactivée pour **CUSA10237** et **CUSA19035**. Ils ne sont pas pris en charge pour le moment.
 
 La liste complète des changements et des limites se trouve dans les notes de version. Versions plus anciennes : [CHANGELOG.md](../../CHANGELOG.md) (en anglais).
 
@@ -138,7 +138,7 @@ Posez vos questions et partagez vos tests sur [Discord](https://discord.gg/ARjeX
 
 1. Dans l'application, ouvrez l'onglet **04 PLUGIN** et appuyez sur triangle (**DEBUG LOG**) pour activer le journal de débogage.
 2. Lancez le jeu et reproduisez le problème.
-3. Revenez dans l'application et appuyez sur rond (**REPORT**) pour enregistrer un rapport. Si l'application affiche un identifiant de rapport à 6 caractères (VCFG ID), notez-le.
+3. Revenez dans l'application et appuyez sur rond (**REPORT**) pour enregistrer un rapport. Si l'application affiche un identifiant de rapport (`ID: #...`), notez-le. Notez aussi le **VCFG ID** affiché dans l'en-tête de l'application.
 4. Ouvrez le [formulaire de signalement de bug](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml) et joignez `vcfg_report.txt`. Il se trouve sur votre clé USB, ou dans `/data/vcfg_report.txt` par FTP. Si possible, joignez aussi `/data/bb_probe/probe.log`.
 
 > [!IMPORTANT]
@@ -191,8 +191,8 @@ Si le jeu tombe à 25, vous verrez environ 50. VCFG n'ajoute pas un nombre varia
 
 ### Est-ce compatible avec les patchs 60 fps ?
 
-Pas encore. Aujourd'hui, quand le jeu tourne déjà à 60 fps, VCFG ne génère pas d'images.
-Nous travaillons sur la prise en charge des jeux avec patch 60 fps. Suivez l'avancement sur Discord.
+Pas par défaut : quand un jeu tourne déjà à 60 fps, VCFG ne génère normalement pas d'images.
+Pour utiliser la FG malgré tout, activez **Force FG** dans le menu en jeu. Le jeu est alors limité à 30 fps et la FG génère jusqu'à 60. Les contrôles de sécurité peuvent encore désactiver la FG.
 
 ### Je veux seulement le compteur de FPS
 

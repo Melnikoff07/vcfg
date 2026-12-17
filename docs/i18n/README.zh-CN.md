@@ -40,7 +40,7 @@
 
 > [!WARNING]
 > VCFG 是免费的。没有官方网站，也没有付费版本。请不要为它向任何人付钱。
-> VCFG 仍处于实验阶段，使用风险自负。建议只在离线、单人模式下使用。
+> VCFG 仍处于实验阶段，使用风险自负。建议在离线、单人模式下使用。
 
 <!-- FG off / FG on grid: uncomment when docs/img/compare-1..4.jpg are added (see docs/img/README.md).
 <table align="center">
@@ -110,7 +110,7 @@ VCFG 仍处于实验阶段。有些游戏运行良好，有些会出现画面瑕
 更新方法：从[发布页](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37)安装 **VCFG_v2.37.pkg**，从主屏幕启动 VCFG，然后完全关闭并重新启动游戏。
 只保留一个启用的 VCFG 插件。
 
-**CUSA10237** 和 **CUSA19035** 的 FG 会保持关闭：它们没有空闲显存。
+**CUSA10237** 和 **CUSA19035** 的 FG 会保持关闭，目前不支持它们。
 
 完整的更改和限制请看发布说明。旧版本：[CHANGELOG.md](../../CHANGELOG.md)（英文）。
 
@@ -138,7 +138,7 @@ VCFG 仍处于实验阶段。有些游戏运行良好，有些会出现画面瑕
 
 1. 在应用里打开 **04 PLUGIN** 标签页，按三角键（**DEBUG LOG**）开启调试日志。
 2. 启动游戏，让问题再次出现。
-3. 回到应用，按圆圈键（**REPORT**）保存报告。如果应用显示 6 位报告编号（VCFG ID），请记下来。
+3. 回到应用，按圆圈键（**REPORT**）保存报告。如果应用显示报告编号（`ID: #...`），请记下来。同时请记下应用顶部显示的 **VCFG ID**。
 4. 打开[问题报告表单](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml)，附上 `vcfg_report.txt`。它在你的 U 盘里，也可以通过 FTP 从 `/data/vcfg_report.txt` 获取。如果可以，请同时附上 `/data/bb_probe/probe.log`。
 
 > [!IMPORTANT]
@@ -151,7 +151,7 @@ VCFG 仍处于实验阶段。有些游戏运行良好，有些会出现画面瑕
 - 每个游戏的自动摘要；
 - 最近两次启动游戏的插件日志。
 
-一个小型“飞行记录器”始终开启。它会把每次启动游戏时日志的前 80 行和后 80 行保存到 `/data/bb_probe/trace-<TITLE>.txt`。
+一个小型“飞行记录器”始终开启。它会把每次启动游戏时日志的前 80 行和最后 80 行保存到 `/data/bb_probe/trace-<TITLE>.txt`。
 因此，即使没有开启调试日志，报告也能显示游戏启动停在了哪里。
 
 ## 常见问题与故障排除
@@ -191,8 +191,8 @@ VCFG 会把游戏的帧率翻倍。只有游戏本身稳定在 30 时，才能�
 
 ### 能和 60 fps 补丁一起用吗？
 
-还不能。目前，如果游戏已经以 60 fps 运行，VCFG 不会生成帧。
-我们正在为使用 60 fps 补丁的游戏开发支持。进展请关注 Discord。
+默认不能：如果游戏已经以 60 fps 运行，VCFG 通常不会生成帧。
+如果仍想使用 FG，请在游戏内菜单里开启 **Force FG**。这时游戏会被限制在 30 fps，再由 FG 补到最高 60。安全检查仍可能关闭 FG。
 
 ### 我只想要 FPS 计数器
 

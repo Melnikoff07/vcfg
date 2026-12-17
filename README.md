@@ -108,7 +108,7 @@ To remove VCFG, see [Turn off or remove VCFG](#turn-off-or-remove-vcfg).
 To update, install **VCFG_v2.37.pkg** from [the release](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), start VCFG from the home screen, then fully restart the game.
 Keep only one VCFG plugin active.
 
-FG stays off for **CUSA10237** and **CUSA19035**: they have no free video memory.
+FG stays off for **CUSA10237** and **CUSA19035**. They are not supported at the moment.
 
 The full list of changes and limitations is in the release notes. Older versions: [CHANGELOG.md](CHANGELOG.md).
 
@@ -136,7 +136,7 @@ Ask questions and share test results in [Discord](https://discord.gg/ARjeXpZAk).
 
 1. In the app, open tab **04 PLUGIN** and press triangle (**DEBUG LOG**) to switch the debug log on.
 2. Start the game and make the problem happen again.
-3. Go back to the app and press circle (**REPORT**) to save a report. If the app shows a 6-character report ID (VCFG ID), write it down.
+3. Go back to the app and press circle (**REPORT**) to save a report. If the app shows a report ID (`ID: #...`), write it down. Also note the **VCFG ID** from the app header.
 4. Open the [bug report form](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml) and attach `vcfg_report.txt`. It is on your USB stick, or at `/data/vcfg_report.txt` over FTP. If you can, attach `/data/bb_probe/probe.log` too.
 
 > [!IMPORTANT]
@@ -189,8 +189,8 @@ If the game drops to 25, you see about 50. VCFG does not add a variable number o
 
 ### Does it work with 60 fps patches?
 
-Not yet. Today, when the game already runs at 60 fps, VCFG does not generate frames.
-We are working on support for games with 60 fps patches. Follow the progress in Discord.
+Not by default: when a game already runs at 60 fps, VCFG normally does not generate frames.
+To use FG anyway, turn on **Force FG** in the in-game menu. The game is then paced to 30 fps and FG generates up to 60. Safety checks can still turn FG off.
 
 ### I only want the FPS counter
 

@@ -110,7 +110,7 @@ Para remover o VCFG, veja [Desligar ou remover o VCFG](#desligar-ou-remover-o-vc
 Para atualizar, instale o **VCFG_v2.37.pkg** pela [página da versão](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), abra o VCFG na tela inicial e depois feche o jogo por completo e abra de novo.
 Deixe só um plugin do VCFG ativo.
 
-A FG fica desligada em **CUSA10237** e **CUSA19035**: eles não têm memória de vídeo livre.
+A FG fica desligada em **CUSA10237** e **CUSA19035**. No momento eles não são compatíveis.
 
 A lista completa de mudanças e limitações está nas notas da versão. Versões anteriores: [CHANGELOG.md](../../CHANGELOG.md) (em inglês).
 
@@ -138,7 +138,7 @@ Tire dúvidas e compartilhe seus testes no [Discord](https://discord.gg/ARjeXpZA
 
 1. No aplicativo, abra a aba **04 PLUGIN** e aperte triângulo (**DEBUG LOG**) para ligar o log de depuração.
 2. Inicie o jogo e faça o problema acontecer de novo.
-3. Volte ao aplicativo e aperte círculo (**REPORT**) para salvar um relatório. Se o aplicativo mostrar um ID de relatório de 6 caracteres (VCFG ID), anote.
+3. Volte ao aplicativo e aperte círculo (**REPORT**) para salvar um relatório. Se o aplicativo mostrar um ID de relatório (`ID: #...`), anote. Anote também o **VCFG ID** que aparece no cabeçalho do aplicativo.
 4. Abra o [formulário de bug](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml) e anexe o `vcfg_report.txt`. Ele está no seu pendrive ou em `/data/vcfg_report.txt` por FTP. Se puder, anexe também o `/data/bb_probe/probe.log`.
 
 > [!IMPORTANT]
@@ -191,8 +191,8 @@ Se o jogo cair para 25, você vê cerca de 50. O VCFG não adiciona um número v
 
 ### Funciona com patches de 60 fps?
 
-Ainda não. Hoje, quando o jogo já roda a 60 fps, o VCFG não gera quadros.
-Estamos trabalhando no suporte a jogos com patches de 60 fps. Acompanhe o progresso no Discord.
+Por padrão, não: quando um jogo já roda a 60 fps, o VCFG normalmente não gera quadros.
+Para usar a FG mesmo assim, ligue **Force FG** no menu dentro do jogo. O jogo passa a ser limitado a 30 fps e a FG gera até 60. As verificações de segurança ainda podem desligar a FG.
 
 ### Eu só quero o contador de FPS
 

@@ -110,7 +110,7 @@ Untuk menghapus VCFG, lihat [Mematikan atau menghapus VCFG](#mematikan-atau-meng
 Untuk memperbarui, pasang **VCFG_v2.37.pkg** dari [halaman rilis](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), buka VCFG dari layar utama, lalu tutup game sepenuhnya dan jalankan lagi.
 Biarkan hanya satu plugin VCFG yang aktif.
 
-FG tetap mati untuk **CUSA10237** dan **CUSA19035**: keduanya tidak punya memori video yang kosong.
+FG tetap mati untuk **CUSA10237** dan **CUSA19035**. Saat ini keduanya tidak didukung.
 
 Daftar lengkap perubahan dan batasan ada di catatan rilis. Versi lama: [CHANGELOG.md](../../CHANGELOG.md) (dalam bahasa Inggris).
 
@@ -125,7 +125,7 @@ Game kamu tidak ada di daftar? Coba dan beri tahu kami di Discord atau lewat [fo
 
 ## Coba versi beta
 
-Versi beta diumumkan lebih dulu di [Discord](https://discord.gg/ARjeXpZAk). Gabung untuk mendapatkan build awal dan mengobrol dengan para penguji.
+Versi beta dirilis lebih dulu di [Discord](https://discord.gg/ARjeXpZAk). Gabung untuk mendapatkan build awal dan mengobrol dengan para penguji.
 
 Bagikan hasilmu lewat [formulir laporan game](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml):
 nama game atau CUSA ID, konsol, FPS sebelum dan sesudah, serta masalah yang muncul.
@@ -138,7 +138,7 @@ Ajukan pertanyaan dan bagikan hasil uji di [Discord](https://discord.gg/ARjeXpZA
 
 1. Di aplikasi, buka tab **04 PLUGIN** dan tekan segitiga (**DEBUG LOG**) untuk menyalakan log debug.
 2. Jalankan game dan buat masalahnya muncul lagi.
-3. Kembali ke aplikasi dan tekan lingkaran (**REPORT**) untuk menyimpan laporan. Jika aplikasi menampilkan ID laporan 6 karakter (VCFG ID), catat.
+3. Kembali ke aplikasi dan tekan lingkaran (**REPORT**) untuk menyimpan laporan. Jika aplikasi menampilkan ID laporan (`ID: #...`), catat. Catat juga **VCFG ID** di bagian atas aplikasi.
 4. Buka [formulir laporan bug](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml) dan lampirkan `vcfg_report.txt`. File ini ada di flashdisk kamu, atau di `/data/vcfg_report.txt` lewat FTP. Jika bisa, lampirkan juga `/data/bb_probe/probe.log`.
 
 > [!IMPORTANT]
@@ -162,7 +162,7 @@ Matikan VCFG untuk game itu: pilih game di aplikasi dan tekan silang untuk memat
 
 Jika masih crash dengan FG mati, penyebabnya mungkin plugin atau patch lain. Biarkan hanya satu plugin VCFG yang aktif.
 
-Biarkan VCFG mati untuk **CUSA10237** dan **CUSA19035**. Saat ini keduanya belum didukung.
+Biarkan VCFG mati untuk **CUSA10237** dan **CUSA19035**. Saat ini keduanya tidak didukung.
 
 ### Menu di dalam game tidak terbuka
 
@@ -191,8 +191,8 @@ Jika game turun ke 25, yang kamu lihat sekitar 50. VCFG tidak menambahkan jumlah
 
 ### Apakah bisa dipakai dengan patch 60 fps?
 
-Belum. Saat ini, jika game sudah berjalan di 60 fps, VCFG tidak membuat frame.
-Kami sedang mengerjakan dukungan untuk game dengan patch 60 fps. Ikuti perkembangannya di Discord.
+Secara bawaan tidak: jika game sudah berjalan di 60 fps, VCFG biasanya tidak membuat frame.
+Untuk tetap memakai FG, nyalakan **Force FG** di menu dalam game. Game lalu dibatasi ke 30 fps dan FG menghasilkan hingga 60. Pemeriksaan keamanan tetap bisa mematikan FG.
 
 ### Saya hanya mau penghitung FPS
 
