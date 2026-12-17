@@ -29,5 +29,6 @@ Include VCFG version, CUSA ID and game update, console/firmware/GoldHEN, output 
 - Memory release/unregistration requires proof that GPU, command and scanout work have retired.
 - Describe target CUSA, evidence, settings and validation limits in the change.
 - After you change `docs/compatibility-evidence.json`, run `python tools/compat_table.py` to update [COMPATIBILITY_PLAYERS.md](COMPATIBILITY_PLAYERS.md). `python tools/tests/test_compat_table.py` checks that the page is current.
+- When you change `README.md`, make the same update in every translation: [README_RU.md](../README_RU.md) and the files in [docs/i18n/](i18n/).
 
-Build instructions: [Windows](../README.md#build), [Linux/macOS Docker](../tools/docker-build/README.md).
+Build instructions: [Windows](DEVELOPMENT.md#build), [Linux/macOS Docker](../tools/docker-build/README.md).
