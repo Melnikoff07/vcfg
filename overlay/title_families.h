@@ -1,6 +1,7 @@
 // Regional CUSA title family mapping (maps regional/edition Title IDs to their canonical family ID).
 #pragma once
 #include <string.h>
+#define VCFG_TITLE_FAMILIES 1   // gv.c / canvas_live.h compare titles by family when this table is included
 
 typedef struct {
     const char *id;
@@ -105,7 +106,6 @@ static const VcfgTitleAlias k_vcfg_title_aliases[] = {
     { "CUSA13801", "CUSA13801" },
     { "CUSA11993", "CUSA13801" },
     { "CUSA12047", "CUSA13801" },
-    { "CUSA12605", "CUSA13801" },
     { "CUSA13795", "CUSA13801" },
     { "CUSA13800", "CUSA13801" },
     { "CUSA14876", "CUSA13801" },
@@ -246,6 +246,28 @@ static const VcfgTitleAlias k_vcfg_title_aliases[] = {
     { "CUSA42311", "CUSA42311" },
     { "CUSA02962", "CUSA02962" },
     { "CUSA01004", "CUSA01004" },
+
+    // Added from user telemetry: eboot.bin seg0/seg1 equal in user crash dumps (gvrelax _scratch/fam2.py)
+    { "CUSA03448", "CUSA02962" },   // seg0 ..0x2690000 seg1 0x2a00000..0x3bd4000
+    { "CUSA34386", "CUSA34384" },   // 3 layouts, e.g. seg0 ..0x1b88000 seg1 0x1e00000..0x58cc000
+    { "CUSA32837", "CUSA32836" },   // seg0 ..0x258c000 seg1 0x2a00000..0x2d04000
+    { "CUSA32834", "CUSA32836" },   // seg0 ..0x2590000 seg1 0x2a00000..0x2d04000
+    { "CUSA03952", "CUSA04841" },   // seg0 ..0x2e1c000 seg1 0x3200000..0x45a4000
+    { "CUSA24705", "CUSA28561" },   // 3 layouts, e.g. seg0 ..0x2fdc000 seg1 0x3200000..0x6b50000
+    { "CUSA00010", "CUSA00009" },   // seg0 ..0x4248000 seg1 0x4248000..0x4e1c000
+    { "CUSA16579", "CUSA16734" },   // seg0 ..0x4ef8000 seg1 0x5600000..0x7070000 (with CUSA16596, CUSA18278)
+    { "CUSA17776", "CUSA17722" },   // 2 layouts, seg1 0x5800000..0x73f8000 / ..0x745c000
+    { "CUSA20177", "CUSA17722" },   // 2 layouts, as CUSA17776
+    { "CUSA15081", "CUSA15090" },   // seg0 ..0x4f4c000 seg1 0x5400000..0x65b4000
+    { "CUSA18536", "CUSA18534" },   // seg0 ..0x66b4000 seg1 0x7000000..0x8fdc000
+    { "CUSA15027", "CUSA09171" },   // 2 layouts with CUSA08966 / CUSA09175 / CUSA09176
+    { "CUSA02819", "CUSA02902" },   // seg0 ..0x5ba0000 seg1 0x5ef4000..0x6db0000
+    { "CUSA01111", "CUSA01004" },   // seg0 ..0x16b4000 seg1 0x16b4000..0x1ae8000
+    { "CUSA16972", "CUSA11456" },   // seg0 ..0x188c000 seg1 0x1c00000..0x479c000 (with CUSA13323)
+    { "CUSA12605", "CUSA11260" },   // 2 layouts equal to CUSA11260 (..0x3914000 / ..0x3974000); was under CUSA13801, whose exe differs
+    // CUSA12555 family (main.c already tests vcfg_in_family "CUSA12555"): seg0 ..0x57ac000 seg1 0x6200000..0x66a8000
+    { "CUSA12555", "CUSA12555" },
+    { "CUSA12584", "CUSA12555" },
 };
 
 static inline const char *vcfg_title_family(const char *id)
@@ -262,6 +284,8 @@ static inline int vcfg_in_family(const char *id, const char *canon)
 {
     return strcmp(vcfg_title_family(id), canon) == 0;
 }
+// title rules of the plugin (debug_hooks.h / main.c): the CUSA or any CUSA of its regional family
+#define VCFG_TITLE_IS(id, canon) vcfg_in_family((id), (canon))
 
 static inline int vcfg_is_verified_family(const char *id)
 {

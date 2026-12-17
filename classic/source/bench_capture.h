@@ -42,7 +42,10 @@ static void bench_stop(const char *reason)
 
 static int bench_is_30hz_title(void)
 {
-    return !strcmp(g_title_id, "CUSA03041") || !strcmp(g_title_id, "CUSA05571") || !strcmp(g_title_id, "CUSA08519");
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
+    return VCFG_TITLE_IS(g_title_id, "CUSA08519") || VCFG_TITLE_IS(g_title_id, "CUSA05571");   // CUSA03041 is CUSA08519's
 }
 
 static int bench_width_valid(uint32_t w)
@@ -52,7 +55,10 @@ static int bench_width_valid(uint32_t w)
 
 static int bench_bootstrap(void)
 {
-    if (strcmp(g_title_id, "CUSA00557") && strcmp(g_title_id, "CUSA09171") && !bench_is_30hz_title()) {
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
+    if (!VCFG_TITLE_IS(g_title_id, "CUSA00557") && !VCFG_TITLE_IS(g_title_id, "CUSA09171") && !bench_is_30hz_title()) {
         klog("[bb_probe] BENCH inert: title not on the capture allowlist\n");
         return 0;
     }

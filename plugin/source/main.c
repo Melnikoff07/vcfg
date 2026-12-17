@@ -72,6 +72,7 @@ static int a22_runtime_title(void)
 }
 static int g_known_game = 0;
 static int g_is_game_proc = 0; // safe default: 0 until verified as CUSAxxxxx
+static int g_hooks_installed = 0;
 static volatile fg_config_t g_cfg = { 1, 8, 0, 40, 0, 100, 1, 0, 30, 3000, 80, 0 };
 static fg_config_t g_cfg_buf[2]   = {
     { 1, 8, 0, 40, 0, 100, 1, 0, 30, 3000, 80, 0 },
@@ -88,19 +89,21 @@ typedef struct {
     int high_mem_alloc;  // 1 = allocate GARLIC from upper half of DirectMemory pool
     int late_mbuf_reg;   // 1 = do not extend game's initial RegisterBuffers; register mid buffers lazily
     int target_fps;      // 30 or 60
+    int late_dm;         // 1 = no DirectMemory in plugin_load (GPU/work memory is allocated later from bb_io; game vectors stay off)
 } game_profile_t;
 
 static const game_profile_t g_builtin_profiles[] = {
-    { "CUSA08519", 1, 2, 1, 0, 30 }, // CUSA08519: 2 game bufs, 2 mid bufs (Fast 60Hz ready)
-    { "CUSA00411", 1, 2, 1, 0, 30 }, // CUSA00411: 3 game bufs, 2 mid bufs, 0x68750778 flip magic
-    { "CUSA00207", 0, 1, 1, 1, 30 }, // CUSA00207: tight GARLIC pool -> passive start, 1 mid buf from high mem, late reg
-    { "CUSA07439", 0, 1, 1, 1, 30 }, // CUSA07439: engine -> passive start, keep flipRate=1 until FG enabled
+    { "CUSA08519", 1, 2, 1, 0, 30, 0 }, // CUSA08519: 2 game bufs, 2 mid bufs (Fast 60Hz ready)
+    { "CUSA00411", 1, 2, 1, 0, 30, 0 }, // CUSA00411: 3 game bufs, 2 mid bufs, 0x68750778 flip magic
+    { "CUSA00207", 0, 1, 1, 1, 30, 0 }, // CUSA00207: tight GARLIC pool -> passive start, 1 mid buf from high mem, late reg
+    { "CUSA03173", 0, 1, 1, 1, 30, 1 }, // CUSA03173: passive start, late mbuf registration, no early DirectMemory (late_dm)
+    { "CUSA07439", 0, 1, 1, 1, 30, 0 }, // CUSA07439: engine -> passive start, keep flipRate=1 until FG enabled
 #if A22_UNIVERSAL
-    { "CUSA09171", 0, 1, 1, 1, 30 }, // CUSA09171: same passive REF-style profile (A22 runtime owns FG)
-    { "CUSA13801", 0, 1, 1, 1, 30 }, // CUSA13801: same passive REF-style profile
+    { "CUSA09171", 0, 1, 1, 1, 30, 0 }, // CUSA09171: same passive REF-style profile (A22 runtime owns FG)
+    { "CUSA13801", 0, 1, 1, 1, 30, 0 }, // CUSA13801: same passive REF-style profile
 #endif
 };
-static game_profile_t g_prof = { "DEFAULT", 0, 2, 1, 0, 30 };
+static game_profile_t g_prof = { "DEFAULT", 0, 2, 1, 0, 30, 0 };
 static volatile int g_passive_mode = 0, g_crash_fail_count = 0, g_boot_pending_dirty = 0;
 static volatile int g_game_flip_rate = 1, g_forced_flip_rate_zero = 0;
 static volatile int g_start_mode = 8, g_activation_done = 0, g_mbuf_reg_req = 0;
@@ -199,7 +202,7 @@ static int32_t sceKernelMapNamedDirectMemory_hook(void **addr, size_t length, in
 
 static volatile int g_in_submit = 0;
 static volatile uint32_t g_wl_direct[2], g_wl_nested[2], g_vo_submit_flips = 0;
-static int g_diag_hooks = 0, g_pad_state_hooked = 0, g_pad_read_hooked = 0;
+static int g_diag_hooks = 0;
 
 static FILE *g_log = NULL;
 static uint64_t g_freq = 0, g_t0 = 0, g_last = 0, g_win_t = 0, g_fps_win_t = 0;
@@ -231,6 +234,8 @@ static void log_open(void)
 
 #define VCFG_ENGINE "new"
 #include "vcfg_trace.h"
+#include "vcfg_session.h"   // session summary (docs/telemetry/session-v1.md)
+static void ses_collect(VcfgSession *s, uint64_t now_us);
 
 static void lg_write(const char *buf)
 {
@@ -255,6 +260,18 @@ static int lgq_trylock(void)
 }
 static void lgq_unlock(void) { __atomic_store_n(&g_lgq_lock, 0u, __ATOMIC_RELEASE); }
 
+static void lg_enq_or_klog(const char *buf)
+{
+    if (g_lg_async) {
+        if (lgq_trylock()) {
+            if (g_lgq_w - g_lgq_r < LGQ_N) { memcpy(g_lgq[g_lgq_w % LGQ_N], buf, 384); g_lgq_w++; } else g_lgq_drop++;
+            lgq_unlock();
+        } else g_lgq_drop++;
+        return;
+    }
+    klog("[bb_probe] %s", buf);
+}
+
 void lg(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void lg(const char *fmt, ...)
 {
@@ -263,16 +280,7 @@ void lg(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    int io_tid = __atomic_load_n(&g_lg_io_owner_tid, __ATOMIC_ACQUIRE);
-    if (io_tid != 0 && scePthreadGetthreadid() == io_tid) { lg_write(buf); return; }
-    if (g_lg_async) {
-        if (lgq_trylock()) {
-            if (g_lgq_w - g_lgq_r < LGQ_N) { memcpy(g_lgq[g_lgq_w % LGQ_N], buf, sizeof(buf)); g_lgq_w++; } else g_lgq_drop++;
-            lgq_unlock();
-        } else g_lgq_drop++;
-        return;
-    }
-    klog("[bb_probe] %s", buf);
+    lg_enq_or_klog(buf);
 }
 
 static void lg_drain(void)
@@ -416,7 +424,7 @@ static uint32_t g_gpu_sz = GPU_SZ_BASE;
 #define DCB8_SZ  0x1000u
 static uint8_t *g_gpu = NULL;
 static uint8_t *g_work = NULL;
-static uint64_t g_slot_cpu[4], g_ts_slot_seen = 0, g_ts_first = 0, g_ts_cpu_first = 0, g_ts_last = 0, g_ts_cpu_last = 0, g_ts_sum = 0;
+static uint64_t g_slot_cpu[4], g_ts_slot_seen = 0, g_ts_first = 0, g_ts_cpu_first = 0, g_ts_last = 0, g_ts_cpu_last = 0;
 static uint32_t g_ts_n = 0;
 static uint64_t g_praw[12];
 static uint64_t g_ts_pass[4], g_pp[10], g_ts_span = 0, g_ts_span_max = 0;
@@ -429,6 +437,16 @@ static int g_deferred_ref_gpu = 0;
 
 static void *g_pre_gpu = NULL, *g_pre_work = NULL;
 #define WORK_SZ 0x220000u
+// late_dm work DirectMemory return after the mbuf give-up. Only a gpu_init allocation is returned (g_pre_work keeps phys -1).
+// g_work_retire: 0 none, 1 requested (bb_io), 2 detached (submit thread set g_work = NULL), 3 released, 4 retained.
+static long g_work_phys = -1;
+static void *g_work_va = NULL;
+static volatile uint32_t g_work_retire = 0;
+static uint32_t g_work_retire_flip = 0;
+// VCFG_TEST_HOOKS: test-only, never set in release builds (pass -DVCFG_TEST_HOOKS for a test build).
+#ifdef VCFG_TEST_HOOKS
+static int g_mbuf_fail_test = 0; // test-only profile key mbuf_fail_test=1: alloc_mbufs returns NULL so the ladder gives up
+#endif
 _Static_assert(W8_END <= WORK_SZ, "mode 8 work memory layout does not fit WORK_SZ");
 _Static_assert(DCB8_OFF + 4 * DCB8_SZ <= GPU_SZ, "mode 8 DCB areas do not fit GPU_SZ");
 
@@ -463,8 +481,10 @@ static size_t g_mbuf_stride = 0;
 static volatile int g_ref_dmem_scan_done = 0;
 // REF may need the extra display surface reserved before the renderer fragments Garlic.
 // Perform this on bb_io after plugin_load returns; never allocate it on GoldHEN's loader thread.
+#if !BB_DIAG_ALLOC_A
 static volatile uint32_t g_ref_mbuf_prereserve_req = 0;
 static uint64_t g_ref_mbuf_prereserve_after_us = 0;
+#endif
 static void *pre_mem_load(void)
 {
     return __atomic_load_n(&g_pre_mem, __ATOMIC_ACQUIRE);
@@ -497,7 +517,8 @@ static void fg_cfg_read(fg_config_t *out)
 _Static_assert(sizeof(long) == 8 && sizeof(size_t) == 8 && sizeof(void *) == 8,
                "bb_probe DirectMemory declarations require the console LP64 ABI");
 
-static void *alloc_dm_ex(size_t len, size_t align, int type, int high_mem, size_t min_free_after)
+// phys_out (may be NULL) receives the physical base only after a successful map, so the caller can release it later.
+static void *alloc_dm_core(size_t len, size_t align, int type, int high_mem, size_t min_free_after, long *phys_out)
 {
 #if BB_DIAG_ALLOC_A
     if (a22_runtime_title()) return NULL;
@@ -542,7 +563,12 @@ static void *alloc_dm_ex(size_t len, size_t align, int type, int high_mem, size_
     lg("dm OK range=[0x%lx,0x%zx) phys=0x%lx len=0x%zx align=0x%zx type=%d reserve=0x%zx va=%p\n",
        (unsigned long)start_hi, dm_sz, (unsigned long)phys, len, align, type, min_free_after, addr);
     memset(addr, 0, len);
+    if (phys_out) *phys_out = phys;
     return addr;
+}
+static void *alloc_dm_ex(size_t len, size_t align, int type, int high_mem, size_t min_free_after)
+{
+    return alloc_dm_core(len, align, type, high_mem, min_free_after, NULL);
 }
 void *alloc_dm(size_t len, size_t align, int type);
 void *alloc_dm(size_t len, size_t align, int type)
@@ -695,7 +721,11 @@ static void gpu_init(void)
     }
     if (!g_pre_gpu) g_gpu_sz = gv_armed() ? GPU_SZ : GPU_SZ_BASE;
     void *addr = g_pre_gpu ? g_pre_gpu : alloc_dm(g_gpu_sz, g_gpu_sz, 0 /*WB_ONION*/);
-    if (!addr) return;
+    if (!addr) {
+        snprintf(g_inert_reason, sizeof(g_inert_reason), "INERT: NO DMEM GPU");
+        lg("gpu_init: GPU memory unavailable; not retrying\n");
+        return;
+    }
     memset(addr, 0, g_gpu_sz);
     memcpy(addr, cs_code, sizeof(cs_code));
     memcpy((uint8_t *)addr + 0x100, ghost_code, sizeof(ghost_code));
@@ -746,8 +776,19 @@ static void gpu_init(void)
             }
         }
     }
-    g_work = (uint8_t *)(g_pre_work ? g_pre_work : alloc_dm(WORK_SZ, 0x10000, 0));
-    if (!g_work) lg("gpu_init: work memory unavailable, mode 6 disabled\n");
+    if (g_pre_work) {
+        g_work = (uint8_t *)g_pre_work;
+    } else {
+        // Same arguments as alloc_dm(WORK_SZ, 0x10000, 0); the physical base is kept for the late_dm return.
+        long wphys = -1;
+        g_work = (uint8_t *)alloc_dm_core(WORK_SZ, 0x10000, 0, g_prof.high_mem_alloc, 0, &wphys);
+        if (g_work) { g_work_phys = wphys; g_work_va = g_work; }
+    }
+    if (!g_work) {
+        // FG needs g_work (can_fg8); the mid-buffer request is gated on it too, so nothing more is allocated.
+        snprintf(g_inert_reason, sizeof(g_inert_reason), "INERT: NO DMEM GPU");
+        lg("gpu_init: work memory unavailable, mode 6/8 FG disabled\n");
+    }
     g_mon = (volatile uint32_t *)((uint8_t *)addr + MON_OFF);
     g_gpu = (uint8_t *)addr;
     __atomic_store_n(&g_gpu_state, 1, __ATOMIC_RELEASE);
@@ -1068,9 +1109,9 @@ static void osd_build_slot(uint8_t *osd_mem, uint32_t *xy_out, uint32_t *wh_out,
     snprintf(line, sizeof(line), " FPS COUNTER     %s", overlay_label(c.overlay));
     osd_set_row(st, gr, 5, sel == 4 ? 2 : 0, 17, c.overlay > 0 ? 1 : 3, 0, line);
 
-    const char *vn = !c.game_vectors ? "OFF" : (gv_armed() ? "ON  HYBRID" : "ON  AFTER REBOOT");
+    const char *vn = g_prof.late_dm ? "N/A" : (!c.game_vectors ? "OFF" : (gv_armed() ? "ON  HYBRID" : "ON  AFTER REBOOT"));
     snprintf(line, sizeof(line), " GAME VECTORS    %s", vn);
-    osd_set_row(st, gr, 6, sel == 5 ? 2 : 0, 17, c.game_vectors ? (gv_armed() ? 1 : 2) : 3, 0, line);
+    osd_set_row(st, gr, 6, sel == 5 ? 2 : 0, 17, (c.game_vectors && !g_prof.late_dm) ? (gv_armed() ? 1 : 2) : 3, 0, line);
 
     const char *hn = c.hud_protect <= 0 ? "OFF" : (c.hud_protect == 1 ? "CONSERVATIVE" : "AGGRESSIVE");
     snprintf(line, sizeof(line), " HUD PROTECT     %s", hn);
@@ -1323,6 +1364,15 @@ static uint32_t build_dcb_flow8(uint32_t *p0, uint64_t P, uint64_t C, uint64_t M
 }
 
 // ---- INI config + inject reader / writer ----
+static int is_strict_cusa_id(const char *s)
+{
+    if (!s || strncmp(s, "CUSA", 4) != 0 || s[9] != 0) return 0;
+    for (int i = 4; i < 9; i++) if (s[i] < '0' || s[i] > '9') return 0;
+    return 1;
+}
+
+#include "ini_kv.h"   // ini_parse_kv_int (moved out unchanged so tools/fuzz/ini_kv_fuzz.c can fuzz it)
+
 static void init_title_id(void)
 {
     static int done = 0;
@@ -1330,7 +1380,8 @@ static void init_title_id(void)
     done = 1;
     struct proc_info pi;
     memset(&pi, 0, sizeof(pi));
-    if (sys_sdk_proc_info(&pi) == 0 && pi.titleid[0]) {
+    int pi_ok = (sys_sdk_proc_info(&pi) == 0 && pi.titleid[0] != 0);
+    if (pi_ok) {
         int ok = 1;
         for (int i = 0; i < 15 && pi.titleid[i]; i++) {
             char c = pi.titleid[i];
@@ -1338,10 +1389,11 @@ static void init_title_id(void)
         }
         if (ok) { memcpy(g_title_id, pi.titleid, 15); g_title_id[15] = 0; }
     }
-    // 1.4: Only attach to actual console game titles (CUSAxxxxx); never hook SceShellUI / NPXS* / Remote Play host
-    g_is_game_proc = (strncmp(g_title_id, "CUSA", 4) == 0 &&
+    // 1.4: Only attach to actual 9-char CUSA[0-9]{5} game processes; never hook SceShellUI / NPXS* / VCFG* / Remote Play host
+    g_is_game_proc = (pi_ok && is_strict_cusa_id(g_title_id) &&
                       strstr(pi.name, "SceShell") == NULL &&
-                      strstr(pi.name, "RemotePlay") == NULL);
+                      strstr(pi.name, "RemotePlay") == NULL &&
+                      strstr(pi.name, "SceSys") == NULL);
     for (size_t i = 0; i < sizeof(g_builtin_profiles) / sizeof(g_builtin_profiles[0]); i++) {
         if (strcmp(g_title_id, g_builtin_profiles[i].title_id) == 0) {
             g_prof = g_builtin_profiles[i];
@@ -1363,12 +1415,19 @@ static void init_title_id(void)
                     char *eol = p;
                     while (*eol && *eol != '\r' && *eol != '\n') eol++;
                     char sv = *eol; *eol = 0;
+                    char key[32] = {0};
                     int v = 0;
-                    if (sscanf(p, "fg_default=%d", &v) == 1) g_prof.fg_default = (v != 0);
-                    else if (sscanf(p, "max_mid_bufs=%d", &v) == 1 && v >= 1 && v <= 3) g_prof.max_mid_bufs = v;
-                    else if (sscanf(p, "high_mem_alloc=%d", &v) == 1) g_prof.high_mem_alloc = (v != 0);
-                    else if (sscanf(p, "late_mbuf_reg=%d", &v) == 1) g_prof.late_mbuf_reg = (v != 0);
-                    else if (sscanf(p, "target_fps=%d", &v) == 1) g_prof.target_fps = v;
+                    if (ini_parse_kv_int(p, key, sizeof(key), &v)) {
+                        if (strcmp(key, "fg_default") == 0) g_prof.fg_default = (v != 0);
+                        else if (strcmp(key, "max_mid_bufs") == 0 && v >= 1 && v <= 3) g_prof.max_mid_bufs = v;
+                        else if (strcmp(key, "high_mem_alloc") == 0) g_prof.high_mem_alloc = (v != 0);
+                        else if (strcmp(key, "late_mbuf_reg") == 0) g_prof.late_mbuf_reg = (v != 0);
+                        else if (strcmp(key, "late_dm") == 0) g_prof.late_dm = (v != 0);
+#ifdef VCFG_TEST_HOOKS
+                        else if (strcmp(key, "mbuf_fail_test") == 0) g_mbuf_fail_test = (v != 0);
+#endif
+                        else if (strcmp(key, "target_fps") == 0) g_prof.target_fps = v;
+                    }
                     if (!sv) break;
                     p = eol + 1;
                 }
@@ -1390,7 +1449,22 @@ static void crash_guard_check_on_load(void)
         long n = (long)sceKernelRead(fd, buf, sizeof(buf) - 1);
         sceKernelClose(fd);
         if (n > 0) {
-            sscanf(buf, "boot_pending=%d\nfail_count=%d", &pending, &fails);
+            char *p = buf;
+            while (*p) {
+                while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+                if (!*p) break;
+                char *eol = p;
+                while (*eol && *eol != '\r' && *eol != '\n') eol++;
+                char sv = *eol; *eol = 0;
+                char key[32] = {0};
+                int v = 0;
+                if (ini_parse_kv_int(p, key, sizeof(key), &v)) {
+                    if (strcmp(key, "boot_pending") == 0) pending = v;
+                    else if (strcmp(key, "fail_count") == 0) fails = v;
+                }
+                if (!sv) break;
+                p = eol + 1;
+            }
         }
     }
     if (pending) {
@@ -1447,7 +1521,7 @@ static int parse_ini_file(const char *path, fg_config_t *c, uint32_t *hash_io)
 {
     int fd = sceKernelOpen(path, 0 /*O_RDONLY*/, 0);
     if (fd < 0) return 0;
-    char buf[1024];
+    static char buf[1024];
     long n = (long)sceKernelRead(fd, buf, sizeof(buf) - 1);
     sceKernelClose(fd);
     if (n <= 0) return 0;
@@ -1464,7 +1538,7 @@ static int parse_ini_file(const char *path, fg_config_t *c, uint32_t *hash_io)
         if (*p != ';' && *p != '#' && *p != '[') {
             char key[32] = {0};
             int val = 0;
-            if (sscanf(p, "%31[^= \t] = %d", key, &val) == 2 || sscanf(p, "%31[^= \t]=%d", key, &val) == 2) {
+            if (ini_parse_kv_int(p, key, sizeof(key), &val)) {
                 if (strcmp(key, "framegen") == 0) c->framegen = (val != 0);
                 else if (strcmp(key, "mode") == 0 && val >= 0 && val <= 8) c->mode = val;
                 else if (strcmp(key, "preset") == 0 && val >= 0 && val <= 2) c->preset = val;
@@ -1477,6 +1551,10 @@ static int parse_ini_file(const char *path, fg_config_t *c, uint32_t *hash_io)
                 else if (strcmp(key, "menu_hold_ms") == 0) c->menu_hold_ms = val < 500 ? 500 : (val > 10000 ? 10000 : val);
                 else if (strcmp(key, "menu_opacity") == 0) c->menu_opacity = val < 20 ? 20 : (val > 100 ? 100 : val);
                 else if (strcmp(key, "overlay") == 0) c->overlay = val < 0 ? 0 : (val > 8 ? 8 : val);
+                // test-only (L2 seeds only config ini): latch on, a later file never clears the profile key
+#ifdef VCFG_TEST_HOOKS
+                else if (strcmp(key, "mbuf_fail_test") == 0 && val) g_mbuf_fail_test = 1;
+#endif
             }
         }
         if (!saved) break;
@@ -1534,14 +1612,32 @@ static void *alloc_mbufs(size_t total)
     const size_t reserves[] = { GARLIC_SAFETY_RESERVE, 24ull << 20, 16ull << 20, 8ull << 20, 0 };
     int is_ref = a22_runtime_title();
     int late_ref = is_ref && g_prof.late_mbuf_reg;
-    int n = late_ref ? 5 : (is_ref ? 4 : 1);
+    int late_dm = g_prof.late_dm;
+    // late_dm: same ladder as REF (32/24/16/8 MiB), never the 0 entry. Retried by the caller every 5 s, at most MBUF_MAX_FAILS times, then INERT for the session.
+    int n = late_ref ? 5 : ((is_ref || late_dm) ? 4 : 1);
+#ifdef VCFG_TEST_HOOKS
+    if (g_mbuf_fail_test) {
+        lg("STAGE mbuf_fail_test=1: alloc_mbufs forced to fail len=0x%zx (test only)\n", total);
+        return NULL;
+    }
+#endif
     for (int i = 0; i < n; i++) {
         void *p = alloc_dm_ex(total, 0x200000, 3 /*WC_GARLIC*/, g_prof.high_mem_alloc, reserves[i]);
         if (p) {
-            if (i && reserves[i])
+            if (late_dm && !is_ref)
+                lg("alloc_mbufs: late_dm allocated with %u MiB reserve (ladder step %d)\n", (unsigned)(reserves[i] >> 20), i);
+            else if (i && reserves[i])
                 lg("alloc_mbufs: REF used reduced reserve %u MiB (high-memory pool)\n", (unsigned)(reserves[i] >> 20));
             else if (is_ref && !reserves[i])
                 lg("alloc_mbufs: REF allocated with no free-memory reserve in the profiled range\n");
+            return p;
+        }
+    }
+    // late_dm last step: console CUSA03173 has max ~14 MiB free, so 8 MiB buffer + 8 MiB reserve never fits.
+    if (late_dm && !is_ref) {
+        void *p = alloc_dm_ex(total, 0x200000, 3 /*WC_GARLIC*/, g_prof.high_mem_alloc, 4ull << 20);
+        if (p) {
+            lg("alloc_mbufs: late_dm allocated with 4 MiB reserve (last step)\n");
             return p;
         }
     }
@@ -1825,6 +1921,46 @@ static void cfg_save_game_ini(void)
 }
 
 static void pad_poll_start(void);
+// Session summary fields of this engine (vcfg_session.h fills ids, run time, fps, counters and fg_state). Called by
+// the IO thread and plugin_unload: reads only, no I/O. This engine has no crash handler: its files end "running" or
+// "exit". Not here: fg_path, below30, shallow_queue, the AUTO recipe, ladder, rate_changes, boot_stage.
+static void ses_collect(VcfgSession *s, uint64_t now_us)
+{
+    (void)now_us;
+    fg_config_t c;
+    fg_cfg_read(&c);
+    vs_str(s->cusa, sizeof(s->cusa), g_title_id);
+    vs_str(s->app_ver, sizeof(s->app_ver), gv_appver());
+    vs_str(s->vcfg_ver, sizeof(s->vcfg_ver), VCFG_TRACE_VERSION);
+    vs_str(s->engine, sizeof(s->engine), "pro");
+    s->neo = sceKernelIsNeoMode() ? 1 : 0;
+    if (g_bw && g_bh) {
+        s->w = (int)g_bw;
+        s->h = (int)g_bh;
+        snprintf(s->fmt, sizeof(s->fmt), "0x%08x", (unsigned)g_attr.format);
+        s->hdr = g_attr.format == 0x88740000u;   // HDR10 PQ
+    }
+    s->fg = c.framegen;
+    s->mode = c.mode;
+    vs_str(s->preset, sizeof(s->preset), c.preset == 1 ? "fast" : c.preset == 2 ? "sharp" : "quality");
+    s->sharp = c.sharpness;
+    s->enhance = c.upscale;
+    s->overlay = c.overlay;
+    s->fps_lock = c.fps_lock;
+    char inert[sizeof(g_inert_reason)];
+    snprintf(inert, sizeof(inert), "%.*s", (int)sizeof(g_inert_reason) - 1, g_inert_reason);   // may change under us
+    vs_str(s->inert, sizeof(s->inert), inert);
+    if (g_fg_off || g_detected_60fps) vs_str(s->fg_state, sizeof(s->fg_state), "off");
+    if (g_fg_off || g_detected_60fps || inert[0]) vs_str(s->fg_reason, sizeof(s->fg_reason), inert[0] ? inert : "FG OFF");
+    // apply_reason (session-v1.md "Apply reasons"): the first rule that holds; none: the launcher's token (vs_fill_rt).
+    // The crash guard also clears g_known_game, so it goes first.
+    char ar[33] = "";
+    if (g_passive_mode && g_crash_fail_count > 0) vs_str(ar, sizeof(ar), "CRASH_GUARD_FG_OFF");
+    else if (!g_known_game && !c.framegen) vs_str(ar, sizeof(ar), "UNSUPPORTED_TITLE");
+    else vs_reason_from_inert(ar, inert, s->w, s->h);
+    vs_str(s->apply_reason, sizeof(s->apply_reason), ar);
+}
+
 static void *io_thread(void *arg)
 {
     (void)arg;
@@ -1833,6 +1969,9 @@ static void *io_thread(void *arg)
     int no_flip_logged = 0;
     int crash_cleared = 0;
     uint64_t diag_window_next = 0;
+    uint32_t work_ret_flips = 0;
+    uint64_t work_ret_flip_t = 0;
+    uint64_t work_ret_t0 = 0;   // first io pass in state 2 (start of the 10 s release deadline)
     for (;;) {
         sceKernelUsleep(2000);
         if (g_lgq_r != g_lgq_w) lg_drain();
@@ -1865,6 +2004,7 @@ static void *io_thread(void *arg)
             }
         }
         dcb_mem_process_queue();
+        vs_io_tick(sceKernelGetProcessTime(), ses_collect);   // session summary: at once, then every 30 s
         if (a22_runtime_title()) a20_worker_tick();
 #if !BB_DIAG_ALLOC_A
         if (__atomic_load_n(&g_ref_mbuf_prereserve_req, __ATOMIC_ACQUIRE) &&
@@ -1902,6 +2042,38 @@ static void *io_thread(void *arg)
                     g_mbuf_retry_after_us = mbuf_now + 5000000ull;
                     lg("mbufs lazy: allocation not available; retrying in 5 seconds\n");
                 }
+            }
+        }
+        if (__atomic_load_n(&g_work_retire, __ATOMIC_ACQUIRE) == 2u && g_handle >= 0) {
+            // Return the detached work DirectMemory once the GPU can no longer read it: no pending flip and an empty GC
+            // queue, and either 8 flips after the detach or (flips stopped) 2 s without a flip. Until both hold the
+            // memory stays retained (state 2, checked again on the next pass); after 10 s in state 2 without a release
+            // it is kept for the session (state 4, no more checks).
+            uint64_t wr_now = sceKernelGetProcessTime();
+            if (!work_ret_t0) work_ret_t0 = wr_now;
+            uint32_t wr_flips = __atomic_load_n(&g_flips, __ATOMIC_RELAXED);
+            if (wr_flips != work_ret_flips) { work_ret_flips = wr_flips; work_ret_flip_t = wr_now; }
+            VoFlipStatus wr_fs;
+            memset(&wr_fs, 0, sizeof(wr_fs));
+            int wr_st = sceVideoOutGetFlipStatus(g_handle, &wr_fs);
+            if (wr_st == 0 && wr_fs.gcQueueNum == 0 && wr_fs.flipPendingNum == 0 &&
+                (wr_flips - g_work_retire_flip >= 8u || (work_ret_flip_t && wr_now - work_ret_flip_t >= 2000000ull))) {
+                int um = sceKernelMunmap(g_work_va, WORK_SZ);
+                int rr = -1;
+                if (um == 0) rr = sceKernelReleaseDirectMemory(g_work_phys, WORK_SZ);
+                lg("late_dm: work DirectMemory returned va=%p phys=0x%lx len=0x220000 unmap=0x%08x release=0x%08x\n",
+                   g_work_va, (unsigned long)g_work_phys, (unsigned)um, (unsigned)rr);
+                if (um == 0 && rr == 0) {
+                    __atomic_store_n(&g_work_retire, 3u, __ATOMIC_RELEASE);
+                } else {
+                    __atomic_store_n(&g_work_retire, 4u, __ATOMIC_RELEASE);
+                    lg("late_dm: work DirectMemory retained (unmap=0x%08x release=0x%08x); no retry this session\n",
+                       (unsigned)um, (unsigned)rr);
+                }
+            } else if (wr_now - work_ret_t0 >= 10000000ull) {
+                __atomic_store_n(&g_work_retire, 4u, __ATOMIC_RELEASE);
+                lg("late_dm: work DirectMemory retained (gpu busy 10 s: status=0x%08x gc=%d pending=%d); no retry this session\n",
+                   (unsigned)wr_st, (int)wr_fs.gcQueueNum, (int)wr_fs.flipPendingNum);
             }
         }
         if (!g_activation_done && g_flips >= INJECT_AFTER_FLIPS) {
@@ -2010,6 +2182,7 @@ static void *io_thread(void *arg)
             lg("dump written: dump_prev/cur/mid.rgba (960x1080 RGBA8, left half of the screen) + dump_field.bin at frame %u\n", (unsigned)g_dump_frame);
             g_dump_frame = 0xFFFFFFFFu;
         }
+        if (g_lgq_r != g_lgq_w) lg_drain();
     }
     return NULL;
 }
@@ -2186,6 +2359,7 @@ static void tick(uint32_t n, uint32_t handle, uint32_t index, uint32_t mode)
     g_last = now;
     g_win_n++;
     g_fps_win_n++;
+    vs_frame();
     if (dt > g_win_max) g_win_max = dt;
 
     // 1.1: Update 3-tap median filter + EMA of real game frame interval (in us)
@@ -2209,6 +2383,7 @@ static void tick(uint32_t n, uint32_t handle, uint32_t index, uint32_t mode)
         uint32_t prev_rfps = __atomic_load_n(&g_osd_real_fps_x10, __ATOMIC_ACQUIRE);
         uint32_t sm_rfps = prev_rfps ? (prev_rfps + cur_rfps) / 2u : cur_rfps;
         __atomic_store_n(&g_osd_real_fps_x10, sm_rfps, __ATOMIC_RELEASE);
+        vs_window(sm_rfps);
         // 1.4: Auto-detect 60 fps games during warmup (flips 30..120) before FG pacing begins
         if (n >= 60 && n <= INJECT_AFTER_FLIPS && sm_rfps >= 480u && !g_detected_60fps) {
             g_detected_60fps = 1;
@@ -2345,11 +2520,19 @@ static int ensure_mbufs_registered(int32_t handle)
            g_ngame, max_extra, g_mbuf_stride);
         // REF measurements: after its init only ~5 MiB of DirectMemory is free (2 MiB allocates, 4 MiB does not),
         // so an 8 MiB surface can never appear later. Stop the 5-second retry loop instead of probing forever.
-        if (a22_runtime_title() && ++g_mbuf_fail_n >= MBUF_MAX_FAILS) {
+        // late_dm titles share the counter and give-up state (same ladder, same retry loop).
+        if ((a22_runtime_title() || g_prof.late_dm) && ++g_mbuf_fail_n >= MBUF_MAX_FAILS) {
             g_mbuf_state = -2;
             snprintf(g_inert_reason, sizeof(g_inert_reason), "INERT: NO DMEM 8MB");
-            lg("mbufs lazy: REF gave up after %d attempts; VCFG stays native this session (see ANALYSIS: DirectMemory budget)\n",
-               g_mbuf_fail_n);
+            if (a22_runtime_title())
+                lg("mbufs lazy: REF gave up after %d attempts; VCFG stays native this session (see ANALYSIS: DirectMemory budget)\n",
+                   g_mbuf_fail_n);
+            else {
+                lg("mbufs lazy: late_dm gave up after %d attempts; VCFG stays native this session\n", g_mbuf_fail_n);
+                // FG can never run now: ask the submit thread to detach the work DirectMemory, bb_io returns it later.
+                if (g_prof.late_dm && g_work_phys >= 0)
+                    __atomic_store_n(&g_work_retire, 1u, __ATOMIC_RELEASE);
+            }
         }
         return 0;
     }
@@ -2392,6 +2575,12 @@ static int32_t flip_inner(uint32_t count, void *dcb[], uint32_t *dcbSz, void *cc
         if (us < 1000000) { g_cpu_n++; g_cpu_sum_us += (uint32_t)us; if (us > g_cpu_max_us) g_cpu_max_us = (uint32_t)us; }
     }
     tick(g_flips, handle, index, flipMode);
+    // late_dm give-up: this thread is the only g_work reader, so it detaches the work memory before any use.
+    if (__atomic_load_n(&g_work_retire, __ATOMIC_ACQUIRE) == 1u) {
+        g_work = NULL;
+        g_work_retire_flip = g_flips;
+        __atomic_store_n(&g_work_retire, 2u, __ATOMIC_RELEASE);
+    }
     int32_t a20_rc;
     if (a20_try_submit(count,dcb,dcbSz,ccb,ccbSz,handle,index,flipMode,flipArg,&a20_rc)) return a20_rc;
     if (a22_runtime_title())
@@ -2532,7 +2721,8 @@ static int32_t flip_inner(uint32_t count, void *dcb[], uint32_t *dcbSz, void *cc
                 int want_fg = (!g_fg_off || g_ab_x_flag) && (!g_detected_60fps || cfg_cur.fps_lock == 30) && !g_passive_mode;
                 int can_fg8 = (g_inject_on == 8 && g_work && g_sh8_ok && g_fmt_supported &&
                                g_bw == 1920 && g_bh == 1080 && g_prev_idx < (uint32_t)g_ngame && mbufs_ready(handle));
-                if (want_fg && g_mbuf_state == 0)
+                // No work memory -> can_fg8 is never true; do not take a mid buffer for nothing.
+                if (want_fg && g_mbuf_state == 0 && g_work)
                     __atomic_store_n(&g_mbuf_reg_req, 1u, __ATOMIC_RELEASE);
                 // Do not force 60 Hz until the mid-buffer and all mode-8 resources are ready.
                 if (want_fg && can_fg8 && !g_forced_flip_rate_zero && g_handle >= 0) {
@@ -2546,6 +2736,8 @@ static int32_t flip_inner(uint32_t count, void *dcb[], uint32_t *dcbSz, void *cc
                     lg("SetFlipRate: restored handle=%d to game rate=%d (FG off/resources pending)\n", g_handle, g_game_flip_rate);
                 }
 
+                __atomic_fetch_add(&g_vs.fg_frames, 1u, __ATOMIC_RELAXED);   // session summary: frames / FG hits
+                if (can_fg8 && want_fg) __atomic_fetch_add(&g_vs.fg_hits, 1u, __ATOMIC_RELAXED);
                 if (can_fg8 && want_fg) {
                     g_inert_reason[0] = 0;
                     uint32_t px = g_pitch * ((g_bh + 15u) & ~15u);
@@ -3195,6 +3387,7 @@ static int pad_got_patch(void)
     uintptr_t a3 = (uintptr_t)scePadReadStateExt, a4 = (uintptr_t)scePadReadExt;
     g_orig_pad_state_ext = (pad_state_fn)a3;
     g_orig_pad_read_ext = (pad_read_fn)a4;
+    uintptr_t self_addr = (uintptr_t)&g_orig_pad_state;
     uint32_t mods[256];
     size_t nmods = 0;
     if (sceKernelGetModuleList(mods, 256, &nmods) != 0 || nmods > 256) { lg("pad got: module list failed\n"); return 0; }
@@ -3205,6 +3398,12 @@ static int pad_got_patch(void)
         info.size = sizeof(info);
         if (sceKernelGetModuleInfo(mods[mi], &info) != 0) continue;
         if (strstr(info.name, "bb_probe") || strstr(info.name, "libScePad") || strstr(info.name, "GoldHEN")) continue;
+        int own = 0;
+        for (uint32_t si = 0; si < info.segmentCount && si < 4; si++) {
+            uintptr_t sb = (uintptr_t)info.segmentInfo[si].address;
+            if (self_addr >= sb && self_addr - sb < info.segmentInfo[si].size) own = 1;
+        }
+        if (own) continue; // our own GOT/data: patching it makes the wrappers call themselves
         for (uint32_t si = 0; si < info.segmentCount && si < 4; si++) {
             // 1.4: Scan any RW segment (including RWX segments used by some engines/some engines JIT/GOT tables), up to 64 MB
             if ((info.segmentInfo[si].prot & 3) != 3) continue;
@@ -3258,7 +3457,7 @@ static void *pad_poll_thread(void *arg)
             if (uid < 0 && sceUserServiceGetInitialUser(&uid) != 0) { uid = -1; sceKernelUsleep(1000000); continue; }
             handle = scePadGetHandle(uid, 0, 0);
             if (handle < 0) { sceKernelUsleep(1000000); continue; }
-            lg("pad poll: user %d handle %d\n", (int)uid, (int)handle);
+            lg("pad poll: handle %d\n", (int)handle);   // never the user number (private)
             errs = 0;
         }
         PadDataRaw st;
@@ -3289,7 +3488,76 @@ int32_t sceVideoOutSetFlipRate_hook(int32_t handle, int32_t rate)
     return rc;
 }
 
-s32 attr_public plugin_load(s32 argc, const char *argv[])
+static int vcfg_va_readable(uintptr_t va, size_t len)
+{
+    if (va < 0x10000u) return 0;
+    OrbisKernelVirtualQueryInfo vq;
+    memset(&vq, 0, sizeof(vq));
+    if (sceKernelVirtualQuery((const void *)va, 0, &vq, sizeof(vq)) != 0) return 0;
+    if ((uintptr_t)vq.unk02 < va + len) return 0;
+    return (vq.unk04 & 1) != 0;
+}
+
+static int vcfg_fn_already_hooked(const void *fn)
+{
+    uintptr_t va = (uintptr_t)fn;
+    if (!vcfg_va_readable(va, 14)) return 0;
+    const uint8_t *p = (const uint8_t *)va;
+    if (p[0] == 0xFFu && p[1] == 0x25u) {
+        int32_t disp32 = 0;
+        memcpy(&disp32, p + 2, 4);
+        if (disp32 == 0) return 1;
+        uintptr_t got_va = (uintptr_t)((intptr_t)(va + 6u) + (intptr_t)disp32);
+        if (!vcfg_va_readable(got_va, 8)) return 0;
+        uintptr_t dst = 0;
+        memcpy(&dst, (const void *)got_va, 8);
+        if (!vcfg_va_readable(dst, 14)) return 0;
+        p = (const uint8_t *)dst;
+    }
+    if (p[0] == 0x48u && p[1] == 0xB8u && p[10] == 0xFFu && p[11] == 0xE0u) return 1;
+    if (p[0] == 0xE9u) return 1;
+    if (p[0] == 0xFFu && p[1] == 0x25u) {
+        uint32_t zero = 1u;
+        memcpy(&zero, p + 2, 4);
+        if (zero == 0u) return 1;
+    }
+    return 0;
+}
+
+static int vcfg_other_module_loaded(uintptr_t self_pc)
+{
+    static OrbisKernelModule list[256];
+    static OrbisKernelModuleInfo mi;
+    size_t actual = 0;
+    if (sceKernelGetModuleList(list, 256, &actual) != 0 || actual == 0) return 0;
+    for (size_t i = 0; i < actual && i < 256; i++) {
+        memset(&mi, 0, sizeof(mi));
+        mi.size = sizeof(mi);
+        if (sceKernelGetModuleInfo(list[i], &mi) != 0) continue;
+        uintptr_t b0 = (uintptr_t)mi.segmentInfo[0].address;
+        uintptr_t e0 = b0 + mi.segmentInfo[0].size;
+        if (self_pc >= b0 && self_pc < e0) return 0;
+        if (strncmp(mi.name, "vcfg", 4) == 0 || strncmp(mi.name, "bb_probe", 8) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int vcfg_required_syms_ok(void)
+{
+    return vcfg_va_readable((uintptr_t)sceGnmSubmitAndFlipCommandBuffers, 14) &&
+           vcfg_va_readable((uintptr_t)sceVideoOutRegisterBuffers, 14);
+}
+
+static int vcfg_is_turned_off(void)
+{
+    int fd = sceKernelOpen(LOG_DIR "/vcfg_off", 0, 0);
+    if (fd < 0) return 0;
+    sceKernelClose(fd);
+    return 1;
+}
+
+s32 attr_public __attribute__((force_align_arg_pointer)) plugin_load(s32 argc, const char *argv[])
 {
     (void)argc; (void)argv;
     final_printf("[GoldHEN] <%s\\Ver.0x%08x> %s\n", g_pluginName, g_pluginVersion, __func__);
@@ -3299,10 +3567,32 @@ s32 attr_public plugin_load(s32 argc, const char *argv[])
         klog("[bb_probe] inert: process title_id='%s' is not a CUSA game -> skipping hooks and allocations\n", g_title_id);
         return 0;
     }
+    if (vcfg_is_turned_off()) {
+        klog("[bb_probe] inert: " LOG_DIR "/vcfg_off present for '%s' -> skipping hooks\n", g_title_id);
+        return 0;
+    }
+    if (!vcfg_required_syms_ok()) {
+        klog("[bb_probe] inert: required Gnm/VideoOut symbols unreadable in '%s' -> skipping hooks\n", g_title_id);
+        return 0;
+    }
+    if (vcfg_other_module_loaded((uintptr_t)&plugin_load) ||
+        vcfg_fn_already_hooked((const void *)(uintptr_t)sceGnmSubmitAndFlipCommandBuffers)) {
+        klog("[bb_probe] inert: VCFG already active in '%s' -> skipping duplicate load\n", g_title_id);
+        return 0;
+    }
     if (a22_runtime_title())
         diag_capture_dmem(&g_diag_early);
     // Start the asynchronous logger before startup checks/configuration can call lg().
     // plugin_load runs on GoldHEN's loader thread; opening probe.log there can SIGBUS.
+    {   // session summary: launch nonce, console id, firmware, DM at start (raw kernel calls), before the IO thread
+        vs_start(sceKernelGetProcessTime());
+        size_t dm_sz = sceKernelGetDirectMemorySize();
+        off_t dm_at = 0;
+        size_t dm_free = 0;
+        g_vs.dm_tot = (int)(dm_sz >> 20);
+        if (sceKernelAvailableDirectMemorySize(0, (off_t)dm_sz, 0x10000, (off_t)(uintptr_t)&dm_at, (size_t)(uintptr_t)&dm_free) == 0)
+            g_vs.dm_free = (int)(dm_free >> 20);
+    }
     io_start();
     crash_guard_check_on_load();
     cfg_reload_from_disk(1);
@@ -3322,9 +3612,10 @@ s32 attr_public plugin_load(s32 argc, const char *argv[])
         g_start_mode = m;
         // REF: no DirectMemory in plugin_load in ANY inject mode. Previously only mode 8 deferred, so
         // inject '1'..'7' still allocated GPU/work here - the exact pattern of the Dantelion2 panic crashes.
-        g_deferred_ref_gpu = (a22_runtime_title());
+        g_deferred_ref_gpu = (a22_runtime_title() || g_prof.late_dm);
         if (g_deferred_ref_gpu) {
-            klog("[bb_probe] REF safe start: deferring GPU/work DirectMemory allocations (mode %d)\n", m);
+            klog("[bb_probe] %s safe start: deferring GPU/work DirectMemory allocations (mode %d)\n",
+                 a22_runtime_title() ? "REF" : "late_dm", m);
         }
         if (m == 8 && !g_passive_mode && !g_deferred_ref_gpu) gv_load(alloc_dm);
         if (m >= 1 && m <= 8 && !g_passive_mode && !g_deferred_ref_gpu) {
@@ -3361,6 +3652,7 @@ s32 attr_public plugin_load(s32 argc, const char *argv[])
     HOOK32(sceVideoOutRegisterBuffers);
     HOOK32(sceVideoOutSetFlipRate);
     HOOK32(sceVideoOutSubmitFlip);
+    g_hooks_installed = 1;
     {
         int ff = file_flags();
         if (ff > 0 && (ff & 128)) g_diag_hooks = 1;
@@ -3391,10 +3683,11 @@ s32 attr_public plugin_load(s32 argc, const char *argv[])
     return 0;
 }
 
-s32 attr_public plugin_unload(s32 argc, const char *argv[])
+s32 attr_public __attribute__((force_align_arg_pointer)) plugin_unload(s32 argc, const char *argv[])
 {
     (void)argc; (void)argv;
-    if (!g_is_game_proc) return 0;
+    if (!g_is_game_proc || !g_hooks_installed) return 0;
+    g_hooks_installed = 0;
     UNHOOK(sceGnmSubmitAndFlipCommandBuffers);
     UNHOOK(sceVideoOutRegisterBuffers);
     UNHOOK(sceVideoOutSetFlipRate);
@@ -3412,6 +3705,7 @@ s32 attr_public plugin_unload(s32 argc, const char *argv[])
         UNHOOK(sceKernelWaitEqueue);
     }
 #endif
+    vs_exit(sceKernelGetProcessTime(), ses_collect);   // session summary, end "exit"
     if (g_log) { fclose(g_log); g_log = NULL; }
     return 0;
 }

@@ -2,7 +2,7 @@
 """
 R19 Static & Numerical Shader Safety Audit Suite (v2.33)
 ========================================================
-Verifies four invariant classes across all 27 GCN (gfx700 / Bonaire) LLVM IR
+Verifies four invariant classes across all 33 GCN (gfx700 / Bonaire) LLVM IR
 compute shaders in `classic/shaders/*.ll` and their host descriptor tables in
 `classic/source/fg8_table.h`, `classic/source/shaders.h`, and `classic/source/gv.c`:
 
@@ -85,8 +85,8 @@ class TestShaderSafetyAudit(unittest.TestCase):
     # =========================================================================
 
     def test_1a_static_scan_all_divisions_sqrt_exp2(self):
-        """Scan all 27 .ll files for fdiv, udiv, sdiv, urem, srem, sqrt, exp2."""
-        self.assertEqual(len(self.ll_files), 27, "Expected all 27 .ll shader files in classic/shaders/")
+        """Scan all 56 .ll files for fdiv, udiv, sdiv, urem, srem, sqrt, exp2 (c236fix: + tr8, warp8t, ext8, xc8, pm8; ORDGPU: + el3, ep8, ok8, ev8, om8, ct8, tgc, tge, dl8, rs8, gd8, pk8)."""
+        self.assertEqual(len(self.ll_files), 56, "Expected all 56 .ll shader files in classic/shaders/ (camnet + egomo + c236fix + ordgpu + zcam: zs8, zm8, zc8, warp8z, zg8, zd8)")
 
         fdiv_sites = []
         int_div_sites = []
@@ -108,10 +108,18 @@ class TestShaderSafetyAudit(unittest.TestCase):
                 if "llvm.exp2.f32(" in code_part and not code_part.startswith("declare"):
                     exp2_sites.append((name, lineno, code_part))
 
-        # Total counts across all 27 shaders
-        self.assertEqual(len(fdiv_sites), 29, f"Unexpected fdiv count: {len(fdiv_sites)}")
-        self.assertEqual(len(sqrt_sites), 4, f"Unexpected sqrt count: {len(sqrt_sites)}")
-        self.assertEqual(len(exp2_sites), 3, f"Unexpected exp2 count: {len(exp2_sites)}")
+        # Total counts across all 33 shaders
+        # c236fix: warp8t.ll carries warp8.ll's 5 fdiv and 1 exp2 sites unchanged; tr8.ll has none
+        self.assertEqual(len(fdiv_sites), 41, f"Unexpected fdiv count: {len(fdiv_sites)}")   # zcam: warp8z = warp8t (+5)
+        self.assertEqual(len(sqrt_sites), 15, f"Unexpected sqrt count: {len(sqrt_sites)}")   # zcam: zc8 @nrm (sum of squares)
+        # ORDGPU A3c: pk8's group-mean division (n = 1 .. 4)
+        self.assertEqual([s[0] for s in fdiv_sites].count("pk8.ll"), 1)
+        self.assertIn("%n1 = call i32 @llvm.smax.i32(i32 %n, i32 1)", self.ll_texts["pk8.ll"])
+        # ORDGPU A2: om8's one division helper (divisors max(n, 1e-6) / max(sum |d|, 1e-6) > 0)
+        self.assertEqual([s[0] for s in fdiv_sites].count("om8.ll"), 1)
+        self.assertIn("%n_ = call float @llvm.maxnum.f32(float %n, float 0x3EB0C6F7A0000000)", self.ll_texts["om8.ll"])
+        self.assertIn("%s9c = call float @llvm.maxnum.f32(float %s9, float 0x3EB0C6F7A0000000)", self.ll_texts["om8.ll"])
+        self.assertEqual(len(exp2_sites), 5, f"Unexpected exp2 count: {len(exp2_sites)}")   # zcam: warp8z = warp8t (+1)
 
         # Verify every integer division/remainder uses a non-zero constant divisor,
         # or (in legacy warp.ll) block size bs = 8 * sx >= 16.
@@ -124,6 +132,10 @@ class TestShaderSafetyAudit(unittest.TestCase):
             elif name == "warp.ll":
                 self.assertEqual(divisor, "%bs")
                 self.assertIn("%bs = extractelement <4 x i32> %cn, i32 3", self.ll_texts["warp.ll"])
+            elif name == "zc8.ll":
+                # zcam: the gate's window tap index / window width; the loop runs only for s < wa * ha + wb * hb, so w >= 1
+                self.assertEqual(divisor, "%w")
+                self.assertIn("%lt = icmp ult i32 %s, %n", self.ll_texts["zc8.ll"])
             else:
                 self.assertIn(name, ("me1.ll", "mf8.ll"), f"Dynamic int div in {name}:{lineno}: {stmt}")
                 # Texture-normalized SAD divisor is smax(tex, 96) >= 96
@@ -134,8 +146,16 @@ class TestShaderSafetyAudit(unittest.TestCase):
         sqrt_files = [s[0] for s in sqrt_sites]
         self.assertEqual(
             sorted(sqrt_files),
-            ["fgs8.ll", "gvz8.ll", "gvz8.ll", "pyr8.ll"],
+            ["ep8.ll", "ev8.ll", "fgs8.ll", "gd8.ll", "gvz8.ll", "gvz8.ll", "ok8.ll", "om8.ll", "om8.ll", "om8.ll", "pk8.ll", "pyr8.ll", "rs8.ll", "tgc.ll", "zc8.ll"],
         )
+        # ok8 / ev8 / om8: |v| of sums of squares; om8's two standard deviations of max(., 0)
+        for nm in ("ok8.ll", "ev8.ll", "om8.ll", "tgc.ll", "rs8.ll", "gd8.ll", "pk8.ll"):
+            self.assertIn("%h = call float @llvm.sqrt.f32(float %ss)", self.ll_texts[nm])
+        self.assertIn("%vf = call float @llvm.maxnum.f32(float %vf0, float 0.0)", self.ll_texts["om8.ll"])
+        self.assertIn("%vb = call float @llvm.maxnum.f32(float %vb0, float 0.0)", self.ll_texts["om8.ll"])
+        # ep8.ll: |v - ref| of the PatchMatch regulariser, sqrt of a sum of squares
+        self.assertIn("%ss = fadd float %xx, %yy", self.ll_texts["ep8.ll"])
+        self.assertIn("%h = call float @llvm.sqrt.f32(float %ss)", self.ll_texts["ep8.ll"])
         self.assertIn("%y = fmul float %s2, 0.25", self.ll_texts["pyr8.ll"])
         self.assertIn("%l = call float @llvm.sqrt.f32(float %y)", self.ll_texts["pyr8.ll"])
         self.assertIn("%f = uitofp i32 %m to float", self.ll_texts["fgs8.ll"])
@@ -701,7 +721,7 @@ class TestShaderSafetyAudit(unittest.TestCase):
 
     def test_4a_gcn_gfx700_registers_lds_scratch_and_code_region_budget(self):
         """
-        Verify VGPR <= 64, SGPR <= 104, LDS <= 32768, Scratch == 0 across all 27 shaders
+        Verify VGPR <= 64, SGPR <= 104, LDS <= 32768, Scratch == 0 across all 33 shaders
         in classic/source/shaders.h, and verify the 17-shader Mode 8 code region budget.
         """
         rsrc1_map = {
@@ -717,12 +737,12 @@ class TestShaderSafetyAudit(unittest.TestCase):
             for m in re.finditer(r"#define\s+(\w+)_NWORDS\s+(\d+)", self.shaders_h)
         }
 
-        self.assertEqual(len(rsrc1_map), 27, f"Expected 27 shaders in shaders.h, got {len(rsrc1_map)}")
+        self.assertEqual(len(rsrc1_map), 56, f"Expected 56 shaders in shaders.h (camnet + egomo + c236fix + ordgpu + zcam), got {len(rsrc1_map)}")
 
         mode8_shaders = {
             "pyr8", "me3", "me2", "me1", "mf8", "gm8", "fgs8", "phase8",
             "warp8", "warp8g", "rcas8", "gv8", "gvc8", "gvz8", "ui8", "osd8",
-            "pcopy8", "dump8",
+            "pcopy8", "dump8", "tr8", "warp8t", "ext8", "xc8", "pm8", "el3", "ok8", "ev8", "om8", "ct8", "tgc", "tge", "dl8", "gd8", "pk8",
         }
 
         for name in sorted(rsrc1_map.keys()):
@@ -750,10 +770,14 @@ class TestShaderSafetyAudit(unittest.TestCase):
             self.assertLessEqual(lds_bytes, 32768, f"Shader {name} LDS={lds_bytes} > 32768")
             # 4. User SGPRs: all 18 Mode 8 shaders use 2 user SGPRs (64-bit %tbl pointer);
             #    legacy Mode 1-7 shaders use <= 16 user SGPRs.
-            if name in mode8_shaders:
-                self.assertEqual(user_sgpr, 2, f"Mode 8 shader {name} USER_SGPR={user_sgpr} != 2")
+            if name in mode8_shaders or name.startswith("egomo_"):
+                self.assertEqual(user_sgpr, 2, f"Shader {name} USER_SGPR={user_sgpr} != 2")
+            elif name in ("ep8", "rs8"):   # ORDGPU A1: the table pointer + the PatchMatch round (COMPUTE_USER_DATA_2)
+                self.assertEqual(user_sgpr, 3, f"Shader {name} USER_SGPR={user_sgpr} != 3")
             else:
                 self.assertLessEqual(user_sgpr, 16, f"Legacy shader {name} USER_SGPR={user_sgpr} > 16")
+            if name.startswith("egomo_"):
+                self.assertLessEqual(vgprs, 24, f"EGOMO shader {name} VGPRs={vgprs} > 24")
             self.assertEqual(tgid_x_en, 1, f"Shader {name} TGID_X_EN != 1")
             self.assertGreater(nw, 0)
 
@@ -1307,6 +1331,124 @@ void run_dispatch(const uint8_t *tbl, int32_t ngx, int32_t ngy) {
             self.assertNotIn("-in=$out", stext, f"{script_rel} passes absolute $out path to create-fself -in=")
             self.assertNotIn('-in="$B/', stext, f"{script_rel} passes absolute $B path to create-fself -in=")
             self.assertNotIn("-in=$elf", stext, f"{script_rel} passes absolute $elf path to create-fself -in=")
+
+    def test_4f_canvas_and_ownflow_tier_shaders_safety_audit(self):
+        """
+        Audit all 141 compiled canvas shaders in classic/source/canvas_plan.h (VGPR <= 64, tr_* VGPR <= 28,
+        SGPR <= 104, LDS <= 32768, Scratch == 0, 0 B pool growth, DCB & descriptor slot bounds) and statically
+        verify the LLVM IR of all new/modified own-flow tier shaders (zero fdiv, guarded rcp/sqrt, non-zero udiv/urem,
+        disjoint pool layout).
+        """
+        plan_h = (SOURCE_DIR / "canvas_plan.h").read_text(encoding="utf-8")
+        defs = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define\s+(CV_\w+)\s+(\d+)u", plan_h)}
+        self.assertEqual(defs["CV_POOL_BYTES"], 24838144, "CV_POOL_BYTES must stay 24,838,144 B (0 B extra DirectMemory)")
+        self.assertLessEqual(defs["CV_TABLE_BYTES"], 0xE00, "CV_TABLE_BYTES must fit below CV_CAM_TAB / CV_EGO_TAB (0xE00)")
+        self.assertLessEqual(
+            0x2000 + (80 + defs["CV_COUNT"] * 32 + 128 + 256) * 4,
+            0x8000,
+            "CV_COUNT exceeds CV_SLOT_BYTES (0x8000) DCB budget",
+        )
+        self.assertLess(defs["CV_CHEAP_COUNT"], defs["CV_LITE_COUNT"])
+        self.assertLess(defs["CV_LITE_COUNT"], defs["CV_BASE_COUNT"])
+
+        entry_re = re.compile(
+            r'\{\s*"(\w+)",\s*cv_\w+,\s*(\d+)u,\s*(0x[0-9a-fA-F]+)u,\s*(0x[0-9a-fA-F]+)u,\s*(\d+)u,\s*(\d+)u,\s*(\d+)u'
+        )
+        entries = entry_re.findall(plan_h)
+        self.assertGreaterEqual(len(entries), 140)
+        tr_seen = set()
+        for name, nbytes_s, r1_s, r2_s, gx_s, gy_s, _ in entries:
+            nbytes, r1, r2 = int(nbytes_s), int(r1_s, 16), int(r2_s, 16)
+            vgprs = ((r1 & 0x3F) + 1) * 4
+            sgprs = (((r1 >> 6) & 0x0F) + 1) * 8
+            scratch_en = r2 & 1
+            user_sgpr = (r2 >> 1) & 0x1F
+            tgid_x_en = (r2 >> 7) & 1
+            lds_bytes = ((r2 >> 15) & 0x1FF) * 256
+
+            self.assertEqual(scratch_en, 0, f"Canvas shader {name} has SCRATCH_EN=1")
+            self.assertLessEqual(vgprs, 64, f"Canvas shader {name} VGPRs={vgprs} > 64")
+            if name.startswith("tr_"):
+                tr_seen.add(name)
+                self.assertLessEqual(vgprs, 28, f"Own-flow tier shader {name} VGPRs={vgprs} > 28")
+            self.assertLessEqual(sgprs, 104, f"Canvas shader {name} SGPRs={sgprs} > 104")
+            self.assertLessEqual(lds_bytes, 32768, f"Canvas shader {name} LDS={lds_bytes} > 32768")
+            self.assertEqual(user_sgpr, 2, f"Canvas shader {name} USER_SGPR={user_sgpr} != 2")
+            self.assertEqual(tgid_x_en, 1, f"Canvas shader {name} TGID_X_EN != 1")
+            self.assertEqual(nbytes % 256, 0, f"Canvas shader {name} bytes={nbytes} not 256-B aligned")
+            self.assertGreater(int(gx_s) * int(gy_s), 0)
+
+        self.assertEqual(len(tr_seen), 14, f"Expected 14 tr_* shaders (13 + 720p variant), got {sorted(tr_seen)}")
+
+        canvas_dir = REPO_ROOT / "classic" / "canvas"
+        sys.path.insert(0, str(canvas_dir))
+        try:
+            import graph as cg
+            import emit as ce
+            import depth as cd
+            import gmv as cgmv
+            import pcnet as cpc
+            import c2 as cc2
+            import tiers as ctr
+            from build import place_gmv, place_pc
+
+            emitters = dict(ce.EMITTERS)
+            emitters.update(cd.EMITTERS)
+            emitters.update(cgmv.EMITTERS)
+            emitters.update(cpc.EMITTERS)
+            emitters.update(cc2.EMITTERS)
+            emitters.update(ctr.EMITTERS)
+
+            depth_cfg = dict(K=0.45, M=0.004, NW=(1.0, 0.0), win=1, step=4)
+            buffers, steps = cg.make_graph((64, 72, 56, 40, 24), (4, 8, 8, 8, 8), True, True, depth_cfg, True, True)
+            work = cg.allocate(buffers)
+            gmv_b = place_gmv(buffers, steps, work)
+            pc_b = place_pc(buffers, steps, work, gmv_b)
+            ctr.check_tiers_layout(buffers, steps, work, gmv_b, pc_b)
+
+            buffers["weights"] = cg.Buffer("weights", (1, 1, 1024), 2, 0, len(steps), work)
+            for dn in ("depth_a", "depth_b"):
+                buffers[dn] = cg.Buffer(dn, (1, 270, 480), 2, 0, len(steps), 0)
+            idx = {n: i for i, n in enumerate(buffers)}
+            for st in steps:
+                if st["kind"] in ("depth_near", "depth_mbs"):
+                    st.update(zflags=2688, ztex=2720, gtable=2752, zidx=3040)
+                if st["kind"].startswith("tr_"):
+                    st.update(otable=defs["CV_OTABLE"])
+
+            audited = {"cut_pause", "lk_mix", "depth_mbs", "zero_q", *ctr.PASSES}
+            for st in steps:
+                if st["name"] not in audited:
+                    continue
+                variants = [(st["name"], False)]
+                if st["name"] == "tr_gather_fast":
+                    variants.append(("tr_gather_fast_720", True))
+                for vname, m720 in variants:
+                    ir = ce.IR(buffers, idx)
+                    ir.mid720 = m720
+                    emitters[st["kind"]](ir, dict(st))
+                    ll = ir.finish()
+                    smax_vars = set()
+                    for line in ll.splitlines():
+                        code_part = line.split(";", 1)[0].strip()
+                        if not code_part or code_part.startswith("declare"):
+                            continue
+                        m_sm = re.match(r"(%\w+)\s*=\s*call i32 @llvm\.smax\.i32\(i32 [^,]+,\s*i32 (\d+)\)", code_part)
+                        if m_sm and int(m_sm.group(2)) > 0:
+                            smax_vars.add(m_sm.group(1))
+                        m_sm2 = re.match(r"(%\w+)\s*=\s*call i32 @llvm\.smin\.i32\(i32 (%\w+),\s*i32 \d+\)", code_part)
+                        if m_sm2 and m_sm2.group(2) in smax_vars:
+                            smax_vars.add(m_sm2.group(1))
+                        self.assertIsNone(re.search(r"\bfdiv\b", code_part), f"Forbidden fdiv in {vname}: {code_part}")
+                        m_idiv = re.search(r"\b(?:udiv|sdiv|urem|srem)\s+i32\s+[^,]+,\s*(\S+)", code_part)
+                        if m_idiv:
+                            div = m_idiv.group(1)
+                            if div.lstrip("-").isdigit():
+                                self.assertGreater(int(div), 0, f"Non-positive int divisor in {vname}: {code_part}")
+                            else:
+                                self.assertIn(div, smax_vars, f"Unclamped dynamic int divisor {div} in {vname}: {code_part}")
+        finally:
+            sys.path.pop(0)
 
 
 if __name__ == "__main__":

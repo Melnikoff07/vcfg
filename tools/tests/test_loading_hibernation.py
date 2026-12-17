@@ -16,6 +16,9 @@ Covers:
   g_last_seq, and concurrent render thread calling on_sub() immediately sees g_mem_hibernating == 1
   and takes the native pass-through path without touching g_work or g_mid.
 - Scenario C (shave_mode = 1/3 guard & FlexibleMemory Onion recovery fallback).
+- Scenario D (canvas, review item 8): while the canvas frame is still on the GPU release_early_work frees nothing;
+  hibernate_work_dm then waits longer for it and returns 0 if the work memory was not given back (the game's
+  allocation fails honestly, FG resumes from the kept memory after 180 flips), 1 only when it was released.
 """
 import json
 import pathlib
@@ -45,11 +48,13 @@ MAIN_ALLOC_PART2 = extract_between(
     "static size_t dm_avail(size_t align)",
     "static void gpu_init(void)",
 )
-HOOKS_DECLS = extract_between(
+# GAME OOM stamp in the AllocDM hook (HOOKS_CORE): the time is not part of the replayed traces.
+HOOKS_DECLS = "static uint64_t sceKernelGetProcessTime(void) { return 0; }\n" + extract_between(
     HOOKS_H,
     "#define SHAVE_MAX ",
     "// ---- Lock-free API flight ring buffer",
-)
+).replace(  # GAME OOM crash flag: read only by the crash handler, which this harness does not build
+    "static int g_crash_game_oom", "static int __attribute__((unused)) g_crash_game_oom")
 HOOKS_VMAP = extract_between(
     HOOKS_H,
     "// ---- Tracked FlexibleMemory-backed virtual ranges ----",
@@ -113,6 +118,12 @@ static int g_safe_never = 0, g_fg_off = 0;
 static long g_low_sub2mb_end = 0;
 static size_t g_gpu_sz = GPU_SZ_BASE;
 static int g_work_garlic = 0;
+static int g_canvas_mode = 0;
+static int g_sim_cv_blocked = 0;            /* canvas frame still on the GPU (cv_busy / label not arrived) */
+static uint32_t g_sim_cv_unblock_on_sleep = 0;
+static uint32_t g_sim_cv_sleeps_in_own_alloc = 0;   /* waits for the canvas while g_own_alloc is raised */
+static int canvas_release_blocked(void) { return g_sim_cv_blocked; }
+static void canvas_forget_pool(void) { }
 
 static volatile uint32_t g_mem_hibernate_count = 0;
 static inline void pyr_cache_invalidate(void) {}
@@ -370,6 +381,8 @@ static int32_t sceKernelUsleep(uint32_t usec)
     if (g_sim_usleep_calls == 1 && g_pre_work != NULL) {
         g_sim_work_still_mapped_on_first_sleep = 1;
     }
+    if (g_sim_cv_blocked && g_own_alloc) g_sim_cv_sleeps_in_own_alloc++;
+    if (g_sim_cv_unblock_on_sleep && g_sim_usleep_calls >= g_sim_cv_unblock_on_sleep) g_sim_cv_blocked = 0;
     if (g_sim_check_hibernating_in_sleep) {
         if (on_sub() == 0) g_sim_render_saw_hibernating = 1;
     }
@@ -515,6 +528,9 @@ static void reset_hibernation_test_state(void)
     g_sim_gpu_done_val = 0;
     g_sim_check_hibernating_in_sleep = 0;
     g_sim_render_saw_hibernating = 0;
+    g_sim_cv_blocked = 0;
+    g_sim_cv_unblock_on_sleep = 0;
+    g_sim_cv_sleeps_in_own_alloc = 0;
     g_sim_work_still_mapped_on_first_sleep = 0;
     g_sim_done_val_at_work_release = 0;
     g_shave_last_probe_s = -1;
@@ -724,12 +740,68 @@ static void test_scenario_c_shave_mode3_and_flex_recovery(void)
     ASSERT(g_work != NULL && g_work_phys == -1L);
 }
 
+// Scenario D (canvas, review item 8): hibernate_work_dm must say whether the work memory was really given back.
+// release_early_work returns without freeing while the canvas frame is still on the GPU (canvas_release_blocked).
+static void setup_canvas_work_d(void)
+{
+    sim_reset(0x10000000u);
+    reset_hibernation_test_state();
+    long pw = 0, fill = 0;
+    void *vw = NULL;
+    g_own_alloc = 1;
+    ASSERT(raw_sceKernelAllocateDirectMemory(0x0E000000L, 0x10000000L, 0x2000000u, 0x10000u, 3, &pw) == 0);
+    ASSERT(raw_sceKernelMapDirectMemory(&vw, 0x2000000u, 0x33, 0, pw, 0x10000u) == 0);
+    ASSERT(raw_sceKernelAllocateDirectMemory(0, 0x0E000000L, 0x0E000000u, 0x200000u, 3, &fill) == 0);
+    g_own_alloc = 0;
+    g_pre_work = vw; g_pre_work_phys = pw; g_pre_work_sz = 0x2000000u; g_work = (uint8_t *)vw;
+    g_pre_mem = (void *)0x550080000000ULL; g_pre_size = 0x800000u;   // the canvas scanout buffer (not touched here)
+    g_mbuf_state = 1; g_gpu_state = 1; g_canvas_mode = 1;
+    g_flips = 300u;
+}
+static void test_scenario_d_canvas_busy_hibernation(void)
+{
+    static volatile uint32_t label = 7u;
+    // 1. the canvas frame never finishes in time: nothing released -> 0, the work memory is kept intact
+    setup_canvas_work_d();
+    g_done = &label; g_last_seq = 7u;
+    g_sim_cv_blocked = 1;
+    int r = hibernate_work_dm(0, 0x10000000L, 0x200000u);
+    printf("canvas busy, never finishes: hibernate_work_dm = %d, work %s\n", r, g_pre_work ? "kept" : "released");
+    ASSERT(g_pre_work != NULL && g_pre_work_phys == 0x0E000000L);
+    ASSERT(r == 0);
+    // review of e461256: the wait runs with g_own_alloc down (other game threads keep the valve and the shave)
+    ASSERT(g_sim_cv_sleeps_in_own_alloc == 0);
+    // the game's allocation goes on with the other valve steps (not with our pool, which stays mapped and ours);
+    // a second hibernation in the same episode does not wait again; FG resumes from the kept memory after 180 flips
+    long ph = 0;
+    uint32_t sleeps = g_sim_usleep_calls;
+    (void)sceKernelAllocateDirectMemory(0, 0x10000000L, 0x1000000u, 0x200000u, 3, &ph);
+    ASSERT(g_pre_work != NULL && g_pre_work_phys == 0x0E000000L && sim_dm_is_allocated_range(0x0E000000L, 0x2000000u));
+    ASSERT(g_sim_usleep_calls - sleeps <= 50u);
+    g_sim_cv_blocked = 0;
+    g_flips = 300u + 180u;
+    ASSERT(on_sub() == 1 && g_mem_hibernating == 0 && g_work == (uint8_t *)g_pre_work);
+    g_canvas_mode = 0;
+    // 2. the canvas frame finishes during a longer wait (after the 25 ms drain): released -> 1
+    setup_canvas_work_d();
+    g_done = &label; g_last_seq = 7u;
+    g_sim_cv_blocked = 1;
+    g_sim_cv_unblock_on_sleep = 60u;
+    r = hibernate_work_dm(0, 0x10000000L, 0x200000u);
+    printf("canvas busy for %u sleeps: hibernate_work_dm = %d, work %s\n", g_sim_usleep_calls, r, g_pre_work ? "kept" : "released");
+    ASSERT(r == 1 && g_pre_work == NULL && g_work == NULL);
+    ASSERT(g_sim_cv_sleeps_in_own_alloc == 0);
+    ASSERT(sceKernelAllocateDirectMemory(0, 0x10000000L, 0x2000000u, 0x200000u, 3, &ph) == 0);
+    g_canvas_mode = 0;
+}
+
 int main(void)
 {
     test_scenario_a_cusa09311_post_menu_shave_and_hibernation();
     test_scenario_b_concurrent_render_and_loading_valve();
     test_scenario_c_shave_mode3_and_flex_recovery();
-    printf("loading hibernation & post-menu world-arena shave unit tests: all 3 scenarios passed\n");
+    test_scenario_d_canvas_busy_hibernation();
+    printf("loading hibernation & post-menu world-arena shave unit tests: all 4 scenarios passed\n");
     return 0;
 }
 """

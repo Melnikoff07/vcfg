@@ -65,6 +65,7 @@ def test_classic_adapt_ini_roundtrip() -> None:
         "read_present_copy_raw",
         "read_two_buffer_raw",
         "check_title_version_upgrade",
+        "adapt_audio_fix_latch",
         "load_early_adapt_cfg",
         "safe_path",
         "safe_state_read",
@@ -155,12 +156,17 @@ static volatile int g_fg_off = 0;
 static volatile uint32_t g_mem_hibernate_count = 0;
 static volatile int g_adapt_shave2_failed = 0;
 static volatile int g_adapt_early_crashes = 0;
+static volatile int g_adapt_audio_fix_off = 0, g_adapt_oom_adapt = 0;
+static int g_af_adapt_overridden = 0;
+static size_t g_af_preshave_len = 0;
+static uint64_t g_af_preshave_us = 0, us = 0;
 static volatile uint32_t g_vout_fg_inited = 0;
 static volatile uint32_t g_injects = 0;
 static uint32_t g_last_adapt_sig = 0;
 static uint32_t g_flips = 0;
 static volatile uint32_t g_vo_submit_flips = 0;
 static volatile uint32_t g_dbg_alloc_fail = 0;
+static int g_crash_game_oom = 0;   /* debug_hooks.h GAME OOM classification (set before the block) */
 static volatile int g_last_pace_pre = 0;
 static int g_shave_n = 0;
 static int g_ngame = 3;
@@ -197,6 +203,7 @@ static void flush_map_run(void) {{}}
 static void crash_handlers_install(void) {{}}
 static void pyr_cache_invalidate(void) {{}}
 static void vov_set_hdr(int h) {{ (void)h; }}
+static uint32_t g_cv_scanout_fmt;   /* canvas_10bit (canvas_live.h): set by the RegisterBuffers hook */
 static int fg_res_supported(uint32_t w, uint32_t h) {{ return w >= 960 && h >= 540; }}
 static void shrink_early_mem_to_ex(size_t k, int t) {{ (void)t; if (g_pre_size > k) g_pre_size = k; }}
 static void *alloc_dm_range(long s, long e, size_t l, size_t a, int t, long *p) {{ (void)s; (void)e; (void)l; (void)a; (void)t; (void)p; return NULL; }}

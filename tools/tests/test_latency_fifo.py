@@ -224,6 +224,7 @@ static int g_fg_off = 0;
 static int g_fmt_supported = 1;
 static int g_mbuf_state = 1;
 static char g_inert_reason[32] = "";
+static const char *lat_fg = "on";   /* main.c: fgs_status() before the LATENCY line */
 
 static char g_last_log[512];
 static char g_trace_row[TRACE_W];

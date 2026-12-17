@@ -131,6 +131,8 @@ def build(llc,sdir,out):
         lines += [f'#define {up}_RSRC1 0x{r1:08X}',f'#define {up}_RSRC2 0x{r2:08X}',f'#define {up}_NWORDS {len(words)}',f'static const uint32_t {name}_code[{len(words)}] = {{']
         lines += ['    '+', '.join(f'0x{w:08X}' for w in words[i:i+8])+',' for i in range(0,len(words),8)]
         lines += ['};','']
+        if name.startswith('egomo_') and nv>24:
+            raise ValueError(f'{name}: {nv} VGPRs > 24 (EGOMO hardware audit limit)')
         print(f'{name}: {len(words)} words, vgprs={nv} sgprs={ns} user={int(m[1])} lds={lds} scratch={scratch} rsrc1={r1:08X} rsrc2={r2:08X}')
     # Build-time region check: the mode-8 + velocity + rcas8/osd8 shaders start at 0x8000 (256 B aligned) and must end below DCB8_OFF (0x1C000).
     # The set main.c gpu_init copies there (code[17]): dump8 is always placed, ui8 never is.
@@ -139,9 +141,19 @@ def build(llc,sdir,out):
         aligned=sum(((sizes[n]*4+255)&~255) for n in used)
         print(f'shader region: 0x8000 + 0x{aligned:x} = 0x{0x8000+aligned:x} (limit 0x1C000)')
         if 0x8000+aligned>0x1C000: raise SystemExit(f'FATAL: shaders end at 0x{0x8000+aligned:x} > DCB8_OFF 0x1C000')
+        # camnet: xcam8 goes after them (main.c gpu_init, only with /data/bb_probe/cam_mv)
+        if 'xcam8' in sizes:
+            aligned+=(sizes['xcam8']*4+255)&~255
+            print(f'shader region + xcam8: 0x8000 + 0x{aligned:x} = 0x{0x8000+aligned:x} (limit 0x1C000)')
+            if 0x8000+aligned>0x1C000: raise SystemExit(f'FATAL: xcam8 ends at 0x{0x8000+aligned:x} > DCB8_OFF 0x1C000')
+    egomo_set=[ek for ek in ('egomo_pyr','egomo_bm','egomo_solve','egomo_vec','egomo_ref') if ek in sizes]
+    if egomo_set:
+        egomo_aligned=sum(((sizes[ek]*4+255)&~255) for ek in egomo_set)
+        print(f'egomo flex code slice: 0x170000 + 0x{egomo_aligned:x} = 0x{0x170000+egomo_aligned:x} (limit 0x180000)')
+        if egomo_aligned>0x10000: raise SystemExit(f'FATAL: egomo shaders 0x{egomo_aligned:x} > 64 KB slice')
     # Build completely before replacing a previously valid output header.
     tmp=out.with_name(out.name+'.tmp')
-    tmp.write_text('\n'.join(lines)+'\n');tmp.replace(out)
+    tmp.write_text('\n'.join(lines)+'\n',newline='\n');tmp.replace(out)
 
 
 if __name__=='__main__':

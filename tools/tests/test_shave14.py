@@ -595,6 +595,7 @@ __FAMILIES__
 __CFG_T__
 static char g_title_id[16] = "CUSA18723";
 static int g_known_game = 1, g_detected_60fps, g_is_neo, g_fg_off, g_adapt_early_crashes, g_adapt_shave2_failed;
+static int g_adapt_audio_fix_off, g_adapt_oom_adapt, g_af_adapt_overridden;
 static int g_bench_enabled, g_safe_never, g_s14_on, g_s14_opt;
 static const char *g_s14_why;
 /* parse_ini_file_ex also reads dev keys into these */
@@ -669,6 +670,7 @@ class Shave14BootConfig(unittest.TestCase):
                extract_function(MAIN_C, "static int load_adapt_ini("),
                extract_function(MAIN_C, "static void apply_adapt_ini("),
                boot.group(0) if boot else "",
+               extract_function(MAIN_C, "static void adapt_audio_fix_latch("),
                extract_function(MAIN_C, "static void load_early_adapt_cfg("),
                re.search(r"^static const char \*g_s14_boot = .*$", MAIN_C, re.M).group(0),
                re.search(r"^static const char k_s14_why_one_gen\[\] = .*$", MAIN_C, re.M).group(0),

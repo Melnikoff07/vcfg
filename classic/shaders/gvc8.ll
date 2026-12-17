@@ -12,6 +12,11 @@
 ;     the centre is unbiased, the outlier keeps objects thinner than a cell (fence bars, a sword) for warp8g
 ;   1 depth: out = {min, max} of the 16 samples (.x channel) (8 bytes per cell); near = max with reversed Z
 ;   2 velocity, statistics only (no store): used to compare a spliced copy with the end-of-frame copy
+;   3 colour (depth probe): out = the centre sample (2, 2), all four channels clamped to [0, 1] and packed as RGBA8
+;     (x in the low byte; 4 bytes per cell): a cheap 480 x 270 picture of the frame next to the depth grid
+;   4 raw 2 x 16 bits (mv probe): the T# has number format UINT, so image_load returns the stored bits; out = the
+;     centre sample (2, 2), channel x in bits 0..15, channel y in bits 16..31 (4 bytes per cell). Lossless for
+;     16_16 FLOAT / UNORM / SNORM; decoded on the PC (tools/mv_view.py)
 ; swz (+0x44): 0 = channels xy, 1 = channels zw (velocity in the second half of an RGBA16 target)
 ; statistics (+0x30 V#, 16 bytes, atomic add, zeroed by the CPU before the frame): {position-mixed hash of the cell
 ; values, cells with a non-zero centre, cells with a non-finite value, unused}. Hash = sum over cells of
@@ -20,8 +25,10 @@
 ; table: +0x00 T#src, +0x20 V#out, +0x30 V#stats, +0x40 {mode, swz, sx (float), sy (float)}
 target triple = "amdgcn--"
 declare <4 x float> @llvm.amdgcn.image.load.2d.v4f32.i32(i32 immarg, i32, i32, <8 x i32>, i32 immarg, i32 immarg)
+declare <4 x i32> @llvm.amdgcn.image.load.2d.v4i32.i32(i32 immarg, i32, i32, <8 x i32>, i32 immarg, i32 immarg)
 declare void @llvm.amdgcn.raw.buffer.store.v4f32(<4 x float>, <4 x i32>, i32, i32, i32 immarg)
 declare void @llvm.amdgcn.raw.buffer.store.v2f32(<2 x float>, <4 x i32>, i32, i32, i32 immarg)
+declare void @llvm.amdgcn.raw.buffer.store.i32(i32, <4 x i32>, i32, i32, i32 immarg)
 declare i32 @llvm.amdgcn.raw.buffer.atomic.add.i32(i32, <4 x i32>, i32, i32, i32 immarg)
 declare void @llvm.amdgcn.s.barrier()
 declare float @llvm.floor.f32(float)
@@ -71,6 +78,17 @@ define internal float @d2(<2 x float> %a, <2 x float> %b) alwaysinline {
   %yy = fmul float %y, %y
   %s = fadd float %xx, %yy
   ret float %s
+}
+
+; channel c of v as a byte: clamp to [0, 1] (NaN -> 0), * 255, round
+define internal i32 @u8(<4 x float> %v, i32 %c) alwaysinline {
+  %x = extractelement <4 x float> %v, i32 %c
+  %lo = call float @llvm.maxnum.f32(float %x, float 0.0)
+  %hi = call float @llvm.minnum.f32(float %lo, float 1.0)
+  %m = fmul float %hi, 255.0
+  %r = fadd float %m, 0.5
+  %i = fptoui float %r to i32
+  ret i32 %i
 }
 
 define internal i32 @isinf(float %x) alwaysinline {
@@ -222,7 +240,38 @@ stv:
   call void @llvm.amdgcn.raw.buffer.store.v4f32(<4 x float> %w3, <4 x i32> %vo, i32 %o16, i32 0, i32 0)
   br label %stats
 std:
-  br i1 %isdepth, label %stz, label %stats
+  br i1 %isdepth, label %stz, label %stc0
+stc0:
+  %iscol = icmp eq i32 %mode, 3
+  br i1 %iscol, label %stc, label %str0
+str0:
+  %israw = icmp eq i32 %mode, 4
+  br i1 %israw, label %str, label %stats
+str:
+  %rv = call <4 x i32> @llvm.amdgcn.image.load.2d.v4i32.i32(i32 15, i32 %sx2, i32 %sy2, <8 x i32> %ts, i32 0, i32 0)
+  %rx = extractelement <4 x i32> %rv, i32 0
+  %ry0 = extractelement <4 x i32> %rv, i32 1
+  %rxl = and i32 %rx, 65535
+  %ryh = shl i32 %ry0, 16
+  %rpk = or i32 %rxl, %ryh
+  %o4r = shl i32 %idx, 2
+  call void @llvm.amdgcn.raw.buffer.store.i32(i32 %rpk, <4 x i32> %vo, i32 %o4r, i32 0, i32 0)
+  br label %stats
+stc:
+  %cv = call <4 x float> @llvm.amdgcn.image.load.2d.v4f32.i32(i32 15, i32 %sx2, i32 %sy2, <8 x i32> %ts, i32 0, i32 0)
+  %cb0 = call i32 @u8(<4 x float> %cv, i32 0)
+  %cb1 = call i32 @u8(<4 x float> %cv, i32 1)
+  %cb2 = call i32 @u8(<4 x float> %cv, i32 2)
+  %cb3 = call i32 @u8(<4 x float> %cv, i32 3)
+  %cs1 = shl i32 %cb1, 8
+  %cs2 = shl i32 %cb2, 16
+  %cs3 = shl i32 %cb3, 24
+  %co01 = or i32 %cb0, %cs1
+  %co23 = or i32 %cs2, %cs3
+  %cpk = or i32 %co01, %co23
+  %o4 = shl i32 %idx, 2
+  call void @llvm.amdgcn.raw.buffer.store.i32(i32 %cpk, <4 x i32> %vo, i32 %o4, i32 0, i32 0)
+  br label %stats
 stz:
   %o8 = shl i32 %idx, 3
   %zo0 = insertelement <2 x float> undef, float %mn3, i32 0

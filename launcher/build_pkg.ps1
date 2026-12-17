@@ -11,19 +11,31 @@ $env:OO_PS4_TOOLCHAIN = $tc; $env:DOTNET_ROLL_FORWARD = 'Major'
 $pkgTool = Join-Path $tc 'bin\windows\PkgTool.Core.exe'
 $out = Join-Path $repo 'build\launcher'; $stage = Join-Path $out 'pkgroot'
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force "$stage\sce_sys\about", "$stage\sce_module", "$stage\plugins", "$stage\assets\fonts" | Out-Null
+New-Item -ItemType Directory -Force "$stage\sce_sys\about", "$stage\sce_module", "$stage\plugins", "$stage\bb_probe", "$stage\assets\fonts" | Out-Null
 function Run($exe, [string[]]$a) { & $exe @a; if ($LASTEXITCODE -ne 0) { throw "Failed: $exe ($LASTEXITCODE)" } }
 
 # 1. App executable (ui.c / app.c are the same files the PC preview renders).
-$flags = @('--target=x86_64-pc-freebsd12-elf', '-fPIC', '-funwind-tables', '-O2', '-Wall', '-Wno-unused-function', '-Werror=format',
-    '-D_BSD_SOURCE=1', '-D__BSD_VISIBLE=1', '-D__PS4__=1', '-DOO=1', "-DVCFG_VER=$Version", '-isysroot', $tc, '-isystem', "$tc\include", "-I$($cfg.goldhen_sdk)\include")
+# Public PKG gate: fail fast if update public key is all-zero or Monocypher verifier is missing.
+$keyCheck = Join-Path $repo 'tools\update\check_pkg_keys.py'
+Run $cfg.python @('-I', $keyCheck, '--keys-header', "$PSScriptRoot\src\update_keys.h", '--third-party', "$PSScriptRoot\third_party")
+
+$flags = @('--target=x86_64-pc-freebsd12-elf', '-fPIC', '-funwind-tables', '-O2', '-Werror=format', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-Wno-sign-compare', '-Wno-missing-field-initializers', '-Wno-unused-function',
+    '-D_BSD_SOURCE=1', '-D__BSD_VISIBLE=1', '-D__PS4__=1', '-DOO=1', "-DVCFG_VER=$Version", "-DVCFG_BUILD_EPOCH=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())", '-isysroot', $tc, '-isystem', "$tc\include", "-I$($cfg.goldhen_sdk)\include")
 $objs = @()
-foreach ($f in 'main', 'ui', 'app') {
+foreach ($f in 'main', 'ui', 'app', 'update_crypto', 'update_client') {
     Run "$llvm\clang.exe" ($flags + @('-c', "$PSScriptRoot\src\$f.c", '-o', "$out\$f.o")); $objs += "$out\$f.o"
+}
+# Imported Monocypher v4.0.2 Ed25519 verifier (required for public PKG builds)
+foreach ($mc in 'monocypher', 'monocypher-ed25519') {
+    $mcPath = "$PSScriptRoot\third_party\$mc.c"
+    if (-not (Test-Path $mcPath)) { throw "Missing required Ed25519 verifier source: $mcPath" }
+    Run "$llvm\clang.exe" ($flags + @("-I$PSScriptRoot\third_party", '-c', $mcPath, '-o', "$out\$mc.o")); $objs += "$out\$mc.o"
 }
 Run "$llvm\ld.lld.exe" (@('-m', 'elf_x86_64', '-pie', '--script', "$tc\link.x", '--eh-frame-hdr', "$tc\lib\crt1.o") + $objs +
     @('-L', "$tc\lib", '-L', $cfg.goldhen_sdk, '-lGoldHEN_Hook', '-lc', '-lkernel', '-lSceVideoOut', '-lScePad', '-lSceUserService', '-lSceSysmodule', '-lSceSystemService',
       '-o', "$out\launcher.elf"))
+# Verify crypto_ed25519_check is actually linked + key bytes embedded, and print the packaged key fingerprint.
+Run $cfg.python @('-I', $keyCheck, '--keys-header', "$PSScriptRoot\src\update_keys.h", '--third-party', "$PSScriptRoot\third_party", '--elf', "$out\launcher.elf", '--llvm-nm', "$llvm\llvm-nm.exe")
 Run "$tc\bin\windows\create-fself.exe" @("-in=$out\launcher.elf", "-out=$out\launcher.oelf", "--eboot=$stage\eboot.bin", '--paid', '0x3800000000000011')
 
 # 2. Payload: plugins and fonts.
@@ -35,6 +47,7 @@ if (-not (Test-Path $classic)) { throw "Build the classic engine first (classic/
 Copy-Item $prx "$stage\plugins\vcfg16.prx"
 Copy-Item $classic "$stage\plugins\vcfg_classic51.prx"
 Copy-Item $classic "$stage\plugins\vcfg_alt_16.prx"
+Copy-Item "$PSScriptRoot\assets\bb_probe\*" "$stage\bb_probe\"
 Copy-Item "$PSScriptRoot\assets\fonts\*" "$stage\assets\fonts\"
 
 # 3. System files from the OpenOrbis samples; our own icon.
@@ -44,20 +57,22 @@ Copy-Item "$sample\sce_module\libc.prx", "$sample\sce_module\libSceFios2.prx" "$
 Copy-Item "$sample\sce_sys\about\right.sprx" "$stage\sce_sys\about\"
 Copy-Item "$PSScriptRoot\assets\icon0.png" "$stage\sce_sys\icon0.png"
 
-# 4. param.sfo (same title id as the 1.x installer, so this installs as an update).
+# 4. param.sfo (same title id as the 1.x installer, so this installs as an update; SFO APP_VER/VERSION max 8 bytes XX.YY).
+$sfoVer = if ($Version -match '^(\d+\.\d+)') { $Matches[1] } else { '2.37' }
 $contentId = 'IV0000-VCFG00001_00-VCFGINSTALLER000'
 $sfo = "$stage\sce_sys\param.sfo"
 Run $pkgTool @('sfo_new', $sfo)
 $entries = @(
-    @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', $Version), @('ATTRIBUTE', 'Integer', '4', '0'),
+    @('APP_TYPE', 'Integer', '4', '1'), @('APP_VER', 'Utf8', '8', $sfoVer), @('ATTRIBUTE', 'Integer', '4', '0'),
     @('CATEGORY', 'Utf8', '4', 'gd'), @('CONTENT_ID', 'Utf8', '48', $contentId), @('DOWNLOAD_DATA_SIZE', 'Integer', '4', '0'),
     @('SYSTEM_VER', 'Integer', '4', '0'), @('TITLE', 'Utf8', '128', 'VCFG'),
-    @('TITLE_ID', 'Utf8', '12', 'VCFG00001'), @('VERSION', 'Utf8', '8', $Version))
+    @('TITLE_ID', 'Utf8', '12', 'VCFG00001'), @('VERSION', 'Utf8', '8', $sfoVer))
 foreach ($e in $entries) { Run $pkgTool @('sfo_setentry', $sfo, $e[0], '--type', $e[1], '--maxsize', $e[2], '--value', $e[3]) }
 
 # 5. gp4 project and package.
 $files = @('eboot.bin', 'sce_sys/param.sfo', 'sce_sys/icon0.png', 'sce_sys/about/right.sprx', 'sce_module/libc.prx', 'sce_module/libSceFios2.prx',
     'plugins/vcfg16.prx', 'plugins/vcfg_classic51.prx', 'plugins/vcfg_alt_16.prx')
+$files += Get-ChildItem "$stage\bb_probe" | ForEach-Object { "bb_probe/$($_.Name)" }
 $files += Get-ChildItem "$stage\assets\fonts" | ForEach-Object { "assets/fonts/$($_.Name)" }
 $fileXml = ($files | ForEach-Object { "  <file targ_path=""$_"" orig_path=""$_"" />" }) -join "`n"
 $gp4 = @"
@@ -69,7 +84,7 @@ $gp4 = @"
  <files img_no="0">
 $fileXml
  </files>
- <rootdir><dir targ_name="sce_sys"><dir targ_name="about" /></dir><dir targ_name="sce_module" /><dir targ_name="plugins" /><dir targ_name="assets"><dir targ_name="fonts" /></dir></rootdir>
+ <rootdir><dir targ_name="sce_sys"><dir targ_name="about" /></dir><dir targ_name="sce_module" /><dir targ_name="plugins" /><dir targ_name="bb_probe" /><dir targ_name="assets"><dir targ_name="fonts" /></dir></rootdir>
 </psproject>
 "@
 [IO.File]::WriteAllText("$stage\pkg.gp4", $gp4, [Text.UTF8Encoding]::new($false))

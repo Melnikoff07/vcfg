@@ -4,6 +4,7 @@ Usage: python -I tools/bench/metrics.py <clip_dir> <method_dir> [<method_dir> ..
   clip_dir:   NNNN_a.png, NNNN_gt.png, NNNN_b.png (+ optional hud_mask.png)
   method_dir: NNNN_mid.png for every triplet (the method's generated frame)
 LPIPS is computed only when torch and lpips are installed.
+PSNR_moving scores only where A and B differ by more than 2/255 on any channel, dilated by 8 px.
 """
 import argparse
 import csv
@@ -73,8 +74,25 @@ def lpips_score(x, y):
         return float(_lpips(tx, ty).item())
 
 
+def dilate(mask, r):
+    """square (2r+1)^2 binary dilation (box sum of the mask > 0)"""
+    if r <= 0:
+        return mask
+    c = np.pad(mask.astype(np.int32), r).cumsum(0).cumsum(1)
+    c = np.pad(c, ((1, 0), (1, 0)))
+    k = 2 * r + 1
+    s = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
+    return s > 0
+
+
+def moving_mask(a, b, thr=2.0 / 255.0, r=8):
+    """pixels where A and B differ by more than thr on any channel, dilated by r px"""
+    return dilate(np.abs(a - b).max(-1) > thr, r)
+
+
 def frame_metrics(a, gt, b, m, hud):
     static = np.abs(a - b).max(-1) < (1.0 / 255.0)
+    moving = moving_mask(a, b)
     flick_mask = hud if hud is not None else static
     r = {
         'PSNR': psnr(m, gt),
@@ -82,6 +100,7 @@ def frame_metrics(a, gt, b, m, hud):
         'LPIPS': lpips_score(m, gt),
         'PSNR_HUD': psnr(m, gt, hud) if hud is not None else float('nan'),
         'PSNR_static': psnr(m, gt, static),
+        'PSNR_moving': psnr(m, gt, moving),
         'HUD_flicker': float(np.abs(m - gt)[flick_mask].mean() * 100.0) if flick_mask.any() else float('nan'),
         # temporal consistency error: how far the steps A -> M -> B differ from the true steps A -> GT -> B
         'TCE': float((np.abs(np.abs(m - a) - np.abs(gt - a)).mean() + np.abs(np.abs(b - m) - np.abs(b - gt)).mean()) * 100.0),
@@ -134,7 +153,7 @@ def main():
         results.append(('cross-fade', evaluate(clip, None, crossfade=True)))
     for m in args.methods:
         results.append((pathlib.Path(m).name, evaluate(clip, pathlib.Path(m))))
-    keys = ['PSNR', 'SSIM', 'LPIPS', 'PSNR_HUD', 'PSNR_static', 'HUD_flicker', 'TCE', 'frames']
+    keys = ['PSNR', 'SSIM', 'LPIPS', 'PSNR_HUD', 'PSNR_static', 'PSNR_moving', 'HUD_flicker', 'TCE', 'frames']
     print('method'.ljust(22) + ''.join(k.rjust(13) for k in keys))
     for name, r in results:
         if r is None:

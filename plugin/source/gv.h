@@ -31,6 +31,7 @@ void gv_set_display(const uint64_t *bufs, int n, uint32_t w, uint32_t h);
 void gv_start(int mode8);
 void gv_set_letters(uint32_t l);
 int  gv_armed(void);
+const char *gv_appver(void);   // app version of the running title ("" before gv_init or when unknown)
 // both submit hooks: walk the game's entries and possibly insert our fragments. Returns the new entry count
 // (arrays od/os/oc/ocs filled, max GV_MAXE) or 0 = pass the game's arrays unchanged.
 uint32_t gv_rewrite(uint32_t count, void *dcb[], uint32_t *dcbSz, void *ccb[], uint32_t *ccbSz,

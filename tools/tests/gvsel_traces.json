@@ -1,0 +1,446 @@
+{
+  "cusa13801_beta8": {
+    "label": "beta8run",
+    "title": "CUSA13801",
+    "ver": "01.06",
+    "scan_no": 39,
+    "scan_time_s": 51.4,
+    "scan_draws": 667,
+    "scan_abort": 0,
+    "taa_vel": "0x094ce80000",
+    "taa_hist": "0x0",
+    "taa_depth": "0x0933e90000",
+    "taa_src": "0x0932328000",
+    "depth": {
+      "base": "0x0933e90000",
+      "fmt": 3,
+      "w": 1920,
+      "h": 1080,
+      "pitch": 2048,
+      "tile": 0,
+      "zrev": 1
+    },
+    "cands": [
+      {
+        "base": "0x094ce80000",
+        "num": 7,
+        "w": 1920,
+        "h": 1080,
+        "pitch": 1920,
+        "alloc_h": 1080,
+        "tile": 14,
+        "game_tsharp": 1,
+        "cap_pitch": 1920,
+        "cap_tile": 14,
+        "draws": 20,
+        "zdraws": 20,
+        "slots": 1,
+        "flags": 4352,
+        "samp_ps": 170,
+        "samp_cs": 0,
+        "ord": 0,
+        "log_score": 880,
+        "writer_unknown": 1,
+        "sampled_late": 1
+      },
+      {
+        "base": "0x094c688000",
+        "num": 7,
+        "w": 1920,
+        "h": 1080,
+        "pitch": 1920,
+        "alloc_h": 1080,
+        "tile": 14,
+        "game_tsharp": 1,
+        "cap_pitch": 1920,
+        "cap_tile": 14,
+        "draws": 20,
+        "zdraws": 20,
+        "slots": 1,
+        "flags": 4352,
+        "samp_ps": 4,
+        "samp_cs": 0,
+        "ord": 1,
+        "log_score": 80,
+        "writer_unknown": 1,
+        "sampled_late": 0
+      },
+      {
+        "base": "0x0932328000",
+        "num": 7,
+        "w": 1920,
+        "h": 1080,
+        "pitch": 1920,
+        "alloc_h": 1088,
+        "tile": 14,
+        "game_tsharp": 1,
+        "cap_pitch": 1920,
+        "cap_tile": 14,
+        "draws": 126,
+        "zdraws": 124,
+        "slots": 1,
+        "flags": 256,
+        "samp_ps": 2,
+        "samp_cs": 0,
+        "ord": 0,
+        "log_score": 1000,
+        "writer_unknown": 0,
+        "sampled_late": 1
+      }
+    ],
+    "scans": [
+      {
+        "scan_no": 39,
+        "scan_time_s": 51.4,
+        "scan_draws": 667,
+        "scan_abort": 0,
+        "taa_vel": "0x094ce80000",
+        "taa_src": "0x0932328000",
+        "cands": [
+          {
+            "base": "0x094ce80000",
+            "num": 7,
+            "w": 1920,
+            "h": 1080,
+            "pitch": 1920,
+            "alloc_h": 1080,
+            "tile": 14,
+            "game_tsharp": 1,
+            "cap_pitch": 1920,
+            "cap_tile": 14,
+            "draws": 20,
+            "zdraws": 20,
+            "slots": 1,
+            "flags": 4352,
+            "samp_ps": 170,
+            "samp_cs": 0,
+            "ord": 0,
+            "log_score": 880,
+            "writer_unknown": 1,
+            "sampled_late": 1
+          },
+          {
+            "base": "0x094c688000",
+            "num": 7,
+            "w": 1920,
+            "h": 1080,
+            "pitch": 1920,
+            "alloc_h": 1080,
+            "tile": 14,
+            "game_tsharp": 1,
+            "cap_pitch": 1920,
+            "cap_tile": 14,
+            "draws": 20,
+            "zdraws": 20,
+            "slots": 1,
+            "flags": 4352,
+            "samp_ps": 4,
+            "samp_cs": 0,
+            "ord": 1,
+            "log_score": 80,
+            "writer_unknown": 1,
+            "sampled_late": 0
+          },
+          {
+            "base": "0x0932328000",
+            "num": 7,
+            "w": 1920,
+            "h": 1080,
+            "pitch": 1920,
+            "alloc_h": 1088,
+            "tile": 14,
+            "game_tsharp": 1,
+            "cap_pitch": 1920,
+            "cap_tile": 14,
+            "draws": 126,
+            "zdraws": 124,
+            "slots": 1,
+            "flags": 256,
+            "samp_ps": 2,
+            "samp_cs": 0,
+            "ord": 0,
+            "log_score": 1000,
+            "writer_unknown": 0,
+            "sampled_late": 1
+          }
+        ]
+      }
+    ],
+    "windows": [
+      {
+        "t_end_s": 54.06,
+        "dt_s": 2.66,
+        "frames": 79,
+        "moving": 0
+      },
+      {
+        "t_end_s": 57.06,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 0
+      },
+      {
+        "t_end_s": 60.1,
+        "dt_s": 3.04,
+        "frames": 90,
+        "moving": 0
+      },
+      {
+        "t_end_s": 63.12,
+        "dt_s": 3.02,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 66.12,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 69.13,
+        "dt_s": 3.01,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 72.13,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 75.13,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 78.14,
+        "dt_s": 3.01,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 81.14,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 84.16,
+        "dt_s": 3.02,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 87.18,
+        "dt_s": 3.02,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 90.18,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 93.24,
+        "dt_s": 3.06,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 96.23,
+        "dt_s": 2.99,
+        "frames": 90,
+        "moving": 0
+      },
+      {
+        "t_end_s": 99.5,
+        "dt_s": 3.27,
+        "frames": 90,
+        "moving": 0
+      }
+    ]
+  },
+  "cusa13801_beta7": {
+    "label": "beta7run",
+    "title": "CUSA13801",
+    "ver": "01.06",
+    "scan_no": 35,
+    "scan_time_s": 43.69,
+    "scan_draws": 119,
+    "scan_abort": 1,
+    "taa_vel": "0x094ce80000",
+    "taa_hist": "0x0",
+    "taa_depth": "0x0933e90000",
+    "taa_src": null,
+    "depth": {
+      "base": "0x0933e90000",
+      "fmt": 3,
+      "w": 1920,
+      "h": 1080,
+      "pitch": 2048,
+      "tile": 0,
+      "zrev": 1
+    },
+    "cands": [
+      {
+        "base": "0x094ce80000",
+        "num": 7,
+        "w": 1920,
+        "h": 1080,
+        "pitch": 1920,
+        "alloc_h": 1080,
+        "tile": 14,
+        "game_tsharp": 1,
+        "cap_pitch": 1920,
+        "cap_tile": 14,
+        "draws": 20,
+        "zdraws": 20,
+        "slots": 1,
+        "flags": 4352,
+        "samp_ps": 17,
+        "samp_cs": 0,
+        "ord": 0,
+        "log_score": 980,
+        "writer_unknown": 1,
+        "sampled_late": 1
+      }
+    ],
+    "scans": [
+      {
+        "scan_no": 34,
+        "scan_time_s": 39.89,
+        "scan_draws": 196,
+        "scan_abort": 0,
+        "taa_vel": null,
+        "taa_src": null,
+        "cands": [
+          {
+            "base": "0x094ce80000",
+            "num": 7,
+            "w": 1920,
+            "h": 1080,
+            "pitch": 1920,
+            "alloc_h": 1080,
+            "tile": 14,
+            "game_tsharp": 1,
+            "cap_pitch": 1920,
+            "cap_tile": 14,
+            "draws": 20,
+            "zdraws": 20,
+            "slots": 1,
+            "flags": 4352,
+            "samp_ps": 4,
+            "samp_cs": 0,
+            "ord": 0,
+            "log_score": 80,
+            "writer_unknown": 1,
+            "sampled_late": 0
+          }
+        ]
+      },
+      {
+        "scan_no": 35,
+        "scan_time_s": 43.69,
+        "scan_draws": 119,
+        "scan_abort": 1,
+        "taa_vel": "0x094ce80000",
+        "taa_src": null,
+        "cands": [
+          {
+            "base": "0x094ce80000",
+            "num": 7,
+            "w": 1920,
+            "h": 1080,
+            "pitch": 1920,
+            "alloc_h": 1080,
+            "tile": 14,
+            "game_tsharp": 1,
+            "cap_pitch": 1920,
+            "cap_tile": 14,
+            "draws": 20,
+            "zdraws": 20,
+            "slots": 1,
+            "flags": 4352,
+            "samp_ps": 17,
+            "samp_cs": 0,
+            "ord": 0,
+            "log_score": 980,
+            "writer_unknown": 1,
+            "sampled_late": 1
+          }
+        ]
+      }
+    ],
+    "windows": [
+      {
+        "t_end_s": 44.91,
+        "dt_s": 1.22,
+        "frames": 35,
+        "moving": 0
+      },
+      {
+        "t_end_s": 47.97,
+        "dt_s": 3.06,
+        "frames": 90,
+        "moving": 0
+      },
+      {
+        "t_end_s": 50.97,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 0
+      },
+      {
+        "t_end_s": 53.97,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 56.98,
+        "dt_s": 3.01,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 59.98,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 62.98,
+        "dt_s": 3.0,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 65.99,
+        "dt_s": 3.01,
+        "frames": 90,
+        "moving": 1
+      },
+      {
+        "t_end_s": 68.99,
+        "dt_s": 3.0,
+        "frames": 52,
+        "moving": 1
+      }
+    ]
+  },
+  "cusa08519_beta8": {
+    "title": "CUSA08519",
+    "ver": "01.32",
+    "pin_line": "CUSA08519 mv=08c2610000\n",
+    "pin_addr": "0x08c2610000",
+    "piece1_shadow_draws": 140,
+    "piece1_ibs": 21,
+    "z_addr": "0x08a2710000",
+    "v_addr": "0x08c2610000"
+  }
+}

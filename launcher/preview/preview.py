@@ -34,7 +34,8 @@ def main():
     iw = (ctypes.c_int * n)(*[256] * n); ih = (ctypes.c_int * n)(*[256] * n)
     W, H = 1920, 1080
     for scene, name in [(0, 'games'), (1, 'game_settings'), (2, 'defaults'), (3, 'overlay'), (4, 'install'), (5, 'games_scrolled'),
-                        (6, 'dev_compact_dark'), (7, 'dev_expanded_dark'), (8, 'dev_compact_light'), (9, 'dev_expanded_light')]:
+                        (6, 'dev_compact_dark'), (7, 'dev_expanded_dark'), (8, 'dev_compact_light'), (9, 'dev_expanded_light'),
+                        (10, 'beta_fgpath_auto'), (11, 'beta_fgpath_new'), (12, 'beta_fgpath_classic')]:
         fb = (ctypes.c_uint32 * (W * H))()
         mem = ctypes.create_string_buffer(64 << 20)
         used = dll.vcfg_preview(fb, W, H, logo, text, mono, mem, ctypes.c_size_t(64 << 20), scene, n,

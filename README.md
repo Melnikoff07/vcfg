@@ -40,7 +40,7 @@
 </table>
 -->
 
-**Current release: [v2.36](https://github.com/Melnikoff07/vcfg/releases/tag/v2.36) (1 November 2026).** For install and update details, use the release notes for the PKG you actually installed.
+**Current release: [v2.37](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37).** For install and update details, use the release notes for the PKG you actually installed.
 
 Русское описание: [README_RU.md](README_RU.md).
 
@@ -165,16 +165,15 @@ in-between image and presents it before the real frame: a 30 fps game is shown a
 **Status: experimental.** Compatibility depends on the CUSA ID, game update, console model and output mode.
 See [compatibility and known issues](docs/COMPATIBILITY.md) before enabling FG for a title.
 
-## New in v2.36
+## New in v2.37
 
-- **Quality** keeps the existing quality path. **Fast** reduces the present queue and uses timer pacing for lower latency; **Sharp** applies stronger sharpening to the real frame before generation.
-- Reduced repeating-texture shimmer and thin-object flicker, improved contour and screen-edge warping, and support for 3200×1800 and non-16:9 frames in the warp pass.
-- Audio, memory and crash fixes for multiple CUSA families; menus show effective option states (ACTIVE / READY / INERT / LIMITED).
-- Linux/macOS builds via [Docker](tools/docker-build/README.md).
+- **Two engines.** The new engine sits next to CLASSIC, the 2.36 one. `FG PATH` in the launcher selects AUTO, NEW or CLASSIC for each game.
+- **Force FG** keeps generation on in native 60 FPS games: the game runs at 30 and FG makes 60.
+- **Recovery after out-of-memory crashes**: the next launch uses a lighter memory mode.
+- **Plugin updates from the launcher**, installed only after you confirm. The previous version can be restored.
 
-Install **VCFG_v2.36.pkg** from [the release](https://github.com/Melnikoff07/vcfg/releases/tag/v2.36).
-Existing `config-<TITLE>.ini` settings remain valid; per-title `adapt-*` data resets on first run.
-Keep only one VCFG plugin active. Disable VCFG for **CUSA10237**, which is currently unsupported.
+Install **VCFG_v2.37.pkg** from [the release](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), start VCFG from the home screen, then fully restart the game.
+Keep only one VCFG plugin active. FG stays off for **CUSA10237**: it has no free video memory.
 See the release notes for the full change list and limitations. Older versions: [CHANGELOG.md](CHANGELOG.md).
 
 *Independent hobby project. Not affiliated with, endorsed or sponsored by Sony Interactive Entertainment or any game
@@ -210,7 +209,7 @@ AMDGPU target for shaders.
 copy config.example.json config.json                                   # paths and console IP
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1          # new engine -> build/vcfg/vcfg.prx
 powershell -NoProfile -ExecutionPolicy Bypass -File classic/build.ps1  # classic engine -> build/classic/vcfg_classic.prx
-powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build_pkg.ps1 -Version 2.36   # -> build/launcher/VCFG_v2.36.pkg
+powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build_pkg.ps1 -Version 2.37   # -> build/launcher/VCFG_v2.37.pkg
 python -I overlay/preview.py build/preview/vov                         # overlay preview PNGs (after building the DLL, see the script)
 ```
 

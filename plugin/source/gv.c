@@ -301,11 +301,31 @@ static int frag_capture(void **d, uint32_t *s, uint64_t a, const pm4_desc_t *dd,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+static int gv_parse_kv_uint(const char *s, const char *key, unsigned *out)
+{
+    size_t klen = strlen(key);
+    if (strncmp(s, key, klen) != 0) return 0;
+    s += klen;
+    while (*s == ' ' || *s == '\t') s++;
+    if (*s != '=') return 0;
+    s++;
+    while (*s == ' ' || *s == '\t') s++;
+    if (*s < '0' || *s > '9') return 0;
+    uint64_t v = 0;
+    while (*s >= '0' && *s <= '9') {
+        v = v * 10u + (uint64_t)(*s - '0');
+        if (v > 0xFFFFFFFFull) return 0;
+        s++;
+    }
+    *out = (unsigned)v;
+    return 1;
+}
+
 static int gv_ini_check(const char *path, int *mode_io, int *gv_io)
 {
     int fd = sceKernelOpen(path, 0, 0);
     if (fd < 0) return 0;
-    char buf[1024];
+    static char buf[1024];
     long n = (long)sceKernelRead(fd, buf, sizeof(buf) - 1);
     sceKernelClose(fd);
     if (n <= 0) return 0;
@@ -320,8 +340,8 @@ static int gv_ini_check(const char *path, int *mode_io, int *gv_io)
         *eol = 0;
         if (*p != ';' && *p != '#' && *p != '[') {
             unsigned v = 0;
-            if (sscanf(p, "mode = %u", &v) == 1 || sscanf(p, "mode=%u", &v) == 1) *mode_io = (int)v;
-            else if (sscanf(p, "game_vectors = %u", &v) == 1 || sscanf(p, "game_vectors=%u", &v) == 1) *gv_io = (v != 0);
+            if (gv_parse_kv_uint(p, "mode", &v)) *mode_io = (int)v;
+            else if (gv_parse_kv_uint(p, "game_vectors", &v)) *gv_io = (v != 0);
         }
         if (!saved) break;
         p = eol + 1;
@@ -375,6 +395,7 @@ int gv_load(void *(*alloc)(size_t, size_t, int))
     return 1;
 }
 int gv_armed(void) { return g_armed; }
+const char *gv_appver(void) { return g_appver; }
 
 static volatile int g_started = 0;
 void gv_set_shaders(uint8_t *gpu, uint32_t o_gv8, uint32_t o_gvc8, uint32_t o_warp8g, uint32_t o_gvz8)

@@ -916,6 +916,7 @@ def run_d5_adapt_tests() -> None:
         "read_mode_raw",
         "read_present_copy_raw",
         "read_two_buffer_raw",
+        "adapt_audio_fix_latch",
         "load_early_adapt_cfg",
     ]
     crash_mod_def = re.search(
@@ -992,6 +993,8 @@ static volatile int g_fg_off = 0;
 static volatile uint32_t g_mem_hibernate_count = 0;
 static volatile int g_adapt_shave2_failed = 0;
 static volatile int g_adapt_early_crashes = 0;
+static volatile int g_adapt_audio_fix_off = 0, g_adapt_oom_adapt = 0;
+static int g_af_adapt_overridden = 0;
 static volatile uint32_t g_vout_fg_inited = 0;
 static volatile uint32_t g_injects = 0;
 static uint32_t g_last_adapt_sig = 0;

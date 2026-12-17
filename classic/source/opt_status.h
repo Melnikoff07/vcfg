@@ -4,7 +4,8 @@
 // Two questions, two rules:
 //  * which rows the in-game menu shows: a row whose setting cannot act under the other settings is hidden
 //    (opt_row_visible). Below 30 FPS needs FG on, a mode other than Fast and no fps_lock = 20; Mode, Game vectors and
-//    HUD protection need FG on; Low latency needs FG on and no fps_lock = 20. The app applies the same rule.
+//    HUD protection need FG on; Low latency needs FG on and no fps_lock = 20; Force FG needs FG on. The app applies the
+//    same rule.
 //  * what a shown option does right now: off, active (acting now), ready (applies, waits for the game), inert (on
 //    but cannot act in this game or state) or limited (acts, without part of what it does), with a short reason
 //    (opt_*). The menu draws the state next to the value and the reason of the selected row in the header; probe.log
@@ -21,12 +22,12 @@
 #include "pace_policy.h"
 
 enum { OPT_ROW_FG, OPT_ROW_MODE, OPT_ROW_SHARP, OPT_ROW_AA, OPT_ROW_COUNTER, OPT_ROW_GV, OPT_ROW_HUD, OPT_ROW_LOCK,
-       OPT_ROW_B30, OPT_ROW_SHQ, OPT_ROW_OPACITY, OPT_ROW_N };
+       OPT_ROW_FORCE, OPT_ROW_B30, OPT_ROW_SHQ, OPT_ROW_OPACITY, OPT_ROW_N };
 
 static inline int opt_row_visible(int row, int framegen, int preset, int fps_lock)
 {
     switch (row) {
-    case OPT_ROW_MODE: case OPT_ROW_GV: case OPT_ROW_HUD: return framegen != 0;
+    case OPT_ROW_MODE: case OPT_ROW_GV: case OPT_ROW_HUD: case OPT_ROW_FORCE: return framegen != 0;
     case OPT_ROW_B30: return framegen != 0 && preset != 1 && fps_lock != 20;
     case OPT_ROW_SHQ: return framegen != 0 && fps_lock != 20;
     default: return row >= 0 && row < OPT_ROW_N;
@@ -37,6 +38,17 @@ static inline int opt_menu_rows(int framegen, int preset, int fps_lock, int *ids
 {
     int n = 0;
     for (int r = 0; r < OPT_ROW_N; r++) if (opt_row_visible(r, framegen, preset, fps_lock)) ids[n++] = r;
+    return n;
+}
+// Canvas engine: the rows only the 2.36 engine reads (Mode, Sharpness, Anti-aliasing, Game vectors, Below 30 FPS, Low latency) are
+// hidden instead of being shown as dead switches; canvas == 0 gives exactly opt_menu_rows().
+static inline int opt_menu_rows_cv(int framegen, int preset, int fps_lock, int canvas, int *ids)
+{
+    int n = 0;
+    for (int r = 0; r < OPT_ROW_N; r++) {
+        if (canvas && (r == OPT_ROW_MODE || r == OPT_ROW_SHARP || r == OPT_ROW_AA || r == OPT_ROW_GV || r == OPT_ROW_B30 || r == OPT_ROW_SHQ)) continue;
+        if (opt_row_visible(r, framegen, preset, fps_lock)) ids[n++] = r;
+    }
     return n;
 }
 // Position of row in ids (the menu index), -1 when hidden.
@@ -57,14 +69,16 @@ typedef struct { int st; const char *why; } OptStat;   // why: short lowercase r
 typedef struct {
     // settings (g_cfg)
     int framegen, preset, sharpness, upscale, hud_protect, game_vectors, fps_lock, below30, shallow_queue, post_mid,
-        present_copy;
+        present_copy, force_fg;
     // state the plugin's own decisions already computed (main.c copies them, never the other way round)
     int started;         // frame generation reached its first injected frame (flip 120)
     int fg_path;         // last real frame: 0 not generated, 1 SubmitAndFlip path, 2 VideoOutSubmitFlip path
     char fg_why[32];     // g_inert_reason, normalized (opt_norm_reason), "" when none
     int detected_60fps, mode8, nmid, mem_tight_b30, mem_tight, pace_timer, b30_on, shq_on, rcas_shader, mid_only,
         real_aa, gv_active, hud_rect, pcopy_on, mid_lru, buf2_boot,
-        fast_pace;       // LOG_DIR/fastpace_<TITLE> read at start (FG Fast 3rd-slot cut and phases)
+        fast_pace,       // LOG_DIR/fastpace_<TITLE> read at start (FG Fast 3rd-slot cut and phases)
+        canvas_mode,     // canvas engine active: 2.36-only rows (mode/sharp/aa/b30/shq) are inert
+        forced60;        // force_fg overrode a native-60 decision this boot (main.c g_forcefg_seen)
 } OptState;
 
 // g_inert_reason ("INERT: RES 1280x720", "60FPS NATIVE (FG OFF)") -> "res 1280x720", "60fps native (fg off)".
@@ -89,13 +103,14 @@ static inline OptStat opt_fg(const OptState *s)
     if (s->detected_60fps && s->fps_lock != 30) return opt_stat(OPT_INERT, "60 fps game");
     if (!s->started) return opt_stat(OPT_READY, "starting");
     if (!s->fg_path) return opt_stat(OPT_READY, "waiting for buffers");
-    return opt_stat(OPT_ACTIVE, "");
+    return opt_stat(OPT_ACTIVE, s->forced60 ? "forced on 60 fps game" : "");
 }
 static inline int opt_fg_running(const OptState *s) { return opt_fg(s).st == OPT_ACTIVE; }
 
 // Mode: Fast shows the number of generated frames per pair it can show (2 needs the 2nd buffer); Sharp is active while FG runs.
 static inline OptStat opt_mode(const OptState *s)
 {
+    if (s->canvas_mode) return opt_stat(OPT_INERT, "canvas mode");
     if (!opt_fg_running(s)) return opt_stat(OPT_OFF, "");
     if (s->preset == 2) return opt_stat(OPT_ACTIVE, "sharp");
     if (s->preset != 1) return opt_stat(OPT_OFF, "");
@@ -107,6 +122,7 @@ static inline OptStat opt_mode(const OptState *s)
 // Below 30 FPS: the regime of 3-slot pairs. Ready/active exactly where b30_available() lets it run.
 static inline OptStat opt_b30(const OptState *s)
 {
+    if (s->canvas_mode) return opt_stat(OPT_INERT, "canvas mode");
     // Saving below30 = 0 drops the buffer at the next start only outside Fast (Fast asks for it by itself).
     if (!s->below30) return opt_stat(OPT_OFF, s->buf2_boot == OPT_BUF2_ON && s->preset != 1 ? "save drops 2nd buffer" : "");
     if (!s->framegen) return opt_stat(OPT_INERT, "fg off");
@@ -125,6 +141,7 @@ static inline OptStat opt_b30(const OptState *s)
 // Low latency (shallow flip queue).
 static inline OptStat opt_shq(const OptState *s)
 {
+    if (s->canvas_mode) return opt_stat(OPT_INERT, "canvas mode");
     int want = s->shallow_queue || (s->preset == 1 && !s->fast_pace);
     if (!want) return opt_stat(OPT_OFF, "");
     if (!s->framegen) return opt_stat(OPT_INERT, "fg off");
@@ -156,6 +173,7 @@ static inline int opt_eff_sharp(const OptState *s)
 }
 static inline OptStat opt_sharp(const OptState *s)
 {
+    if (s->canvas_mode) return opt_stat(OPT_INERT, "canvas mode");
     if (opt_eff_sharp(s) <= 0) return opt_stat(OPT_OFF, "");
     if (!s->rcas_shader) return opt_stat(OPT_INERT, "no post shader");
     if (!opt_fg_running(s)) return opt_stat(OPT_ACTIVE, "real");
@@ -166,6 +184,7 @@ static inline OptStat opt_sharp(const OptState *s)
 }
 static inline OptStat opt_aa(const OptState *s)
 {
+    if (s->canvas_mode) return opt_stat(OPT_INERT, "canvas mode");
     if (s->upscale <= 0) return opt_stat(OPT_OFF, "");
     if (!s->rcas_shader) return opt_stat(OPT_INERT, "no post shader");
     if (!opt_fg_running(s)) return opt_stat(OPT_ACTIVE, "real");
@@ -176,6 +195,9 @@ static inline OptStat opt_gv(const OptState *s)
     if (!s->game_vectors) return opt_stat(OPT_OFF, "");
     if (!s->framegen) return opt_stat(OPT_INERT, "fg off");
     if (s->detected_60fps) return opt_stat(OPT_INERT, "60 fps game");
+    // The canvas engine searches and uses the game's vectors by itself, whatever this switch says (field logs of
+    // 2026-12-08: game_vectors=0 and "game vectors used 90 frames"): the row is hidden there (opt_menu_rows_cv).
+    if (s->canvas_mode) return opt_stat(OPT_INERT, "canvas mode");
     OptStat f = opt_fg(s);
     if (f.st != OPT_ACTIVE) return opt_stat(f.st == OPT_READY ? OPT_READY : OPT_INERT, f.st == OPT_READY ? "fg starting" : "fg inert");
     return s->gv_active ? opt_stat(OPT_ACTIVE, "") : opt_stat(OPT_READY, "calibrating");
@@ -187,6 +209,16 @@ static inline OptStat opt_hud(const OptState *s)
     OptStat f = opt_fg(s);
     if (f.st != OPT_ACTIVE) return opt_stat(f.st == OPT_READY ? OPT_READY : OPT_INERT, f.st == OPT_READY ? "fg starting" : "fg inert");
     return opt_stat(OPT_ACTIVE, s->hud_rect ? "hud rect" : "no hud file");
+}
+// Force FG (force_fg): FG also on a game that runs a native 60, paced to 30. Active: FG runs; "60 fps game: fg forced"
+// once a native-60 decision was overridden.
+static inline OptStat opt_force(const OptState *s)
+{
+    if (!s->force_fg) return opt_stat(OPT_OFF, "");
+    if (!s->framegen) return opt_stat(OPT_INERT, "fg off");
+    OptStat f = opt_fg(s);
+    if (f.st != OPT_ACTIVE) return opt_stat(f.st == OPT_READY ? OPT_READY : OPT_INERT, f.st == OPT_READY ? "fg starting" : "fg inert");
+    return opt_stat(OPT_ACTIVE, s->forced60 ? "60 fps game: fg forced" : "fg forced");
 }
 static inline OptStat opt_lock(const OptState *s)
 {
@@ -212,6 +244,7 @@ static inline OptStat opt_row_stat(const OptState *s, int row)
     case OPT_ROW_GV: return opt_gv(s);
     case OPT_ROW_B30: return opt_b30(s);
     case OPT_ROW_SHQ: return opt_shq(s);
+    case OPT_ROW_FORCE: return opt_force(s);
     default: return opt_stat(OPT_OFF, "");
     }
 }
@@ -230,7 +263,7 @@ static inline const char *opt_word(OptStat t, int applied)
 static inline int opt_row_detail(char *out, size_t cap, int row, OptStat t)
 {
     static const char *const names[OPT_ROW_N] = { "FG", "FAST", "SHARPNESS", "AA", "FPS COUNTER", "GAME VECTORS", "HUD",
-                                                  "FPS LOCK", "BELOW 30", "LOW LATENCY", "OPACITY" };
+                                                  "FPS LOCK", "FORCE FG", "BELOW 30", "LOW LATENCY", "OPACITY" };
     if (!cap) return 0;
     out[0] = 0;
     if (row < 0 || row >= OPT_ROW_N || (t.st == OPT_OFF && !t.why[0])) return 0;
@@ -238,7 +271,7 @@ static inline int opt_row_detail(char *out, size_t cap, int row, OptStat t)
         int k = snprintf(out, cap, "Lower input lag, holds 60 below 30 FPS");
         return k > 0;
     }
-    const char *nm = (row == OPT_ROW_MODE && t.why[0] == 's') ? "MODE" : names[row];
+    const char *nm = (row == OPT_ROW_MODE && (t.why[0] == 's' || t.why[0] == 'c')) ? "MODE" : names[row];
     const char *why = t.why[0] ? t.why : opt_word(t, 0);
     // the state word is on the row already: the header says the reason ("BELOW 30: MEMORY TIGHT"), or the word alone
     int k = snprintf(out, cap, "%s: %s", nm, why);
@@ -291,6 +324,7 @@ static inline size_t opt_format(char *out, size_t cap, const OptState *s)
     OPT_TOK(out, cap, &pos, "hud_protect", v, opt_hud(s), 0);
     snprintf(v, sizeof(v), "%d", s->fps_lock);
     OPT_TOK(out, cap, &pos, "fps_lock", s->fps_lock ? v : "auto", opt_lock(s), -1);
+    if (s->force_fg) OPT_TOK(out, cap, &pos, "force_fg", "on", opt_force(s), 0);
     if (s->present_copy || s->pcopy_on)
         OPT_TOK(out, cap, &pos, "present_copy", s->present_copy == 1 ? "on" : s->present_copy == 2 ? "off" : "auto",
                 opt_stat(OPT_OFF, s->pcopy_on ? "running" : "not running"), 0);
@@ -317,7 +351,8 @@ static inline size_t opt_changes(char *out, size_t cap, const OptState *a, const
     size_t pos = 0;
     const struct { const char *name; OptStat (*f)(const OptState *); } k[] = {
         { "framegen", opt_fg }, { "preset", opt_mode }, { "below30", opt_b30 }, { "shallow_queue", opt_shq }, { "sharpness", opt_sharp },
-        { "enhance", opt_aa }, { "game_vectors", opt_gv }, { "hud_protect", opt_hud }, { "fps_lock", opt_lock } };
+        { "enhance", opt_aa }, { "game_vectors", opt_gv }, { "hud_protect", opt_hud }, { "fps_lock", opt_lock },
+        { "force_fg", opt_force } };
     for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
         OptStat x = k[i].f(a), y = k[i].f(b);
         if (x.st == y.st) continue;

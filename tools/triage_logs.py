@@ -141,7 +141,8 @@ def resolve_family(tid: str, verified: set[str], aliases: dict[str, str]) -> tup
 
 
 def parse_version_tuple(v: str) -> tuple[int, ...]:
-    parts = re.findall(r"\d+", v or "0.0")
+    base = (v or "0.0").split("-", 1)[0]
+    parts = re.findall(r"\d+", base)
     return tuple(int(x) for x in parts) if parts else (0, 0)
 
 
@@ -190,7 +191,7 @@ def detect_third_party_prx_crash(text: str) -> str | None:
         return mod
     return None
 RE_PLUGIN_LOAD = re.compile(
-    r"plugin_load enter:\s*title=(CUSA\d{5}).*?version=v?(\d+\.\d+)(?:.*?dm=0x([0-9a-fA-F]+))?"
+    r"plugin_load enter:\s*title=(CUSA\d{5}).*?version=v?(\d+\.\d+(?:-[A-Za-z0-9._-]+)?)(?:.*?dm=0x([0-9a-fA-F]+))?"
 )
 RE_EARLY_TRY1 = re.compile(
     r"early display memory try 1 \(top\):\s*len=0x([0-9a-fA-F]+)\s+align=0x([0-9a-fA-F]+)\s+type=(\d+)\s+"
@@ -214,12 +215,12 @@ RE_REG_ATTR = re.compile(
 def extract_plugin_version(text: str, default_ver: str) -> tuple[str, bool]:
     """Extract VCFG plugin/app version while ignoring game APP_VER (e.g. 'CUSAxxxxx version=01.00' or 'GV start: ... version 01.38')."""
     patterns = (
-        r"(?m)^#\s*Title:.*?\|\s*Version:\s*v?(\d+\.\d+)",
-        r"(?m)^(?:Version|app version|version):\s*v?(\d+\.\d+)",
-        r"plugin_load enter:.*?version=v?(\d+\.\d+)",
-        r"CLASSIC_BUILD\s+version=v?(\d+\.\d+)",
-        r"(?:last game start|game start before):\s*version:\s*v?(\d+\.\d+)",
-        r"(?<!GV start: title CUSA\d{5} )(?<!CUSA\d{5} )\b(?:Version|version)[=:\s]+v?([1-9]\d*\.\d+)\b",
+        r"(?m)^#\s*Title:.*?\|\s*Version:\s*v?(\d+\.\d+(?:-[A-Za-z0-9._-]+)?)",
+        r"(?m)^(?:Version|app version|version):\s*v?(\d+\.\d+(?:-[A-Za-z0-9._-]+)?)",
+        r"plugin_load enter:.*?version=v?(\d+\.\d+(?:-[A-Za-z0-9._-]+)?)",
+        r"CLASSIC_BUILD\s+version=v?(\d+\.\d+(?:-[A-Za-z0-9._-]+)?)",
+        r"(?:last game start|game start before):\s*version:\s*v?(\d+\.\d+(?:-[A-Za-z0-9._-]+)?)",
+        r"(?<!GV start: title CUSA\d{5} )(?<!CUSA\d{5} )\b(?:Version|version)[=:\s]+v?([1-9]\d*\.\d+(?:-[A-Za-z0-9._-]+)?)\b",
     )
     best_pos: int | None = None
     best_ver: str | None = None
