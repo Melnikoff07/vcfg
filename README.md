@@ -6,7 +6,22 @@
 
 <p align="center"><b>Frame generation for PS4 games: 30 fps to 60, as a GoldHEN plugin.</b></p>
 
-<p align="center">
+<div align="center">
+
+**English** ·
+[简体中文](docs/i18n/README.zh-CN.md) ·
+[हिन्दी](docs/i18n/README.hi.md) ·
+[Español](docs/i18n/README.es.md) ·
+[العربية](docs/i18n/README.ar.md) ·
+[Français](docs/i18n/README.fr.md) ·
+[বাংলা](docs/i18n/README.bn.md) ·
+[Português (Brasil)](docs/i18n/README.pt-BR.md) ·
+[Русский](README_RU.md) ·
+[Bahasa Indonesia](docs/i18n/README.id.md)
+
+</div>
+
+<div align="center">
 
 [![Latest release](https://img.shields.io/github/v/release/Melnikoff07/vcfg)](https://github.com/Melnikoff07/vcfg/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/Melnikoff07/vcfg)](LICENSE)
@@ -14,7 +29,7 @@
 [![Beta](https://img.shields.io/badge/beta-on%20Discord-orange?logo=discord&logoColor=white)](https://discord.gg/ARjeXpZAk)
 [![Downloads](https://img.shields.io/github/downloads/Melnikoff07/vcfg/total)](https://github.com/Melnikoff07/vcfg/releases)
 
-</p>
+</div>
 
 <!-- Sponsor buttons: uncomment when GitHub Sponsors and Buy Me a Coffee are set up; replace <handle>.
 <p align="center">
@@ -40,15 +55,15 @@
 </table>
 -->
 
-**Current release: [v2.37](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37).** For install and update details, use the release notes for the PKG you actually installed.
-
-Русское описание: [README_RU.md](README_RU.md).
+**Current release: [v2.37](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37).** For install and update details, read the release notes of the version you install.
 
 ## What VCFG does
 
 VCFG adds generated frames to PS4 games. A 30 fps game is shown at 60 Hz.
-It is a GoldHEN plugin with an app that installs it and sets it up per game.
+
+It is a GoldHEN plugin with an app. The app installs the plugin and sets it up for each game.
 You can turn frame generation (FG) on or off for each game.
+
 VCFG is experimental. Some games work well, some show artifacts, and some crash.
 
 ## Requirements
@@ -59,34 +74,59 @@ VCFG is experimental. Some games work well, some show artifacts, and some crash.
 
 ## Install
 
-1. Download `VCFG_vX.pkg` from [Releases](https://github.com/Melnikoff07/vcfg/releases) and install it with the
-   GoldHEN Package Installer (e.g. from `/data/pkg`).
-2. Enable **GoldHEN → Settings → Plugins**. Start **VCFG** from the home screen. On start it copies the plugins to
-   `/data/GoldHEN/plugins/`, backs up `plugins.ini` and maps eligible games (your other plugins are kept).
-3. Pick a game (cross toggles FG, triangle opens its settings, square launches it). Other games appear as
-   EXPERIMENTAL and are off until you switch them on.
-4. Start the game, wait ~20 s, hold **L3+R3 for 3 s** for the in-game menu (the buttons can be changed in the app: OVERLAY tab, "Menu hotkey"; takes effect at the next game start).
-   Rows that cannot act under the other settings are hidden (Below 30 FPS needs Quality or Sharp, in the app too). An
-   option that can be inert shows what it does now (ACTIVE, READY, INERT or LIMITED) and the header gives the reason of
-   the selected row; `probe.log` gets an `options effective:` line at start, at each change and when a state changes.
+1. Download `VCFG_vX.pkg` from [Releases](https://github.com/Melnikoff07/vcfg/releases). Install it with the GoldHEN Package Installer, for example from `/data/pkg`.
+2. Enable **GoldHEN → Settings → Plugins**.
+3. Start **VCFG** from the home screen. When it starts, the app:
+   - copies the plugins to `/data/GoldHEN/plugins/`;
+   - backs up `plugins.ini`;
+   - adds the supported games to `plugins.ini`. Your other plugins are kept.
+4. Pick a game in the app:
+   - cross turns FG on or off;
+   - triangle opens the settings of the game;
+   - square starts the game.
+5. Start the game and wait about 20 seconds. Then hold **L3+R3 for 3 seconds** to open the in-game menu.
 
-**Disable / clean reset:** in **04 PLUGIN**, Square (**TURN OFF**) and R2 twice (**WIPE ALL**) both remove
-VCFG plugin files, VCFG `plugins.ini` entries/backups, and VCFG settings, adaptation and profiles. They keep logs in
-`/data/bb_probe/` and leave third-party plugins alone. A red **VCFG IS TURNED OFF** banner remains until you press
-Cross (**INSTALL**) in **04 PLUGIN**. Fully restart the game after changing plugin state. Save a report before cleaning
-if you need a single file to share.
+Games marked **EXPERIMENTAL** are off until you switch them on.
+
+You can change the menu buttons in the app: tab **03 OVERLAY**, **Menu hotkey**. The change takes effect at the next game start.
+
+To remove VCFG, see [Turn off or remove VCFG](#turn-off-or-remove-vcfg).
+
+### What the menu shows
+
+- Options that cannot work with your other settings are hidden, in the menu and in the app. For example, **Below 30 FPS** needs Quality or Sharp.
+- Some options show what they do right now: **ACTIVE**, **READY**, **INERT** or **LIMITED**. The header gives the reason for the selected row.
+- `probe.log` gets an `options effective:` line at start, at each change and when a state changes.
+
+## New in v2.37
+
+- **Two engines.** The new engine sits next to CLASSIC, the engine from 2.36. `FG PATH` in the app selects AUTO, NEW or CLASSIC for each game.
+- **Force FG** keeps generation on in native 60 FPS games: the game runs at 30 and FG makes 60.
+- **Recovery after out-of-memory crashes.** The next launch uses a lighter memory mode.
+- **Plugin updates from the app.** They are installed only after you confirm. You can restore the previous version.
+
+To update, install **VCFG_v2.37.pkg** from [the release](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), start VCFG from the home screen, then fully restart the game.
+Keep only one VCFG plugin active.
+
+FG stays off for **CUSA10237** and **CUSA19035**. They are not supported at the moment.
+
+The full list of changes and limitations is in the release notes. Older versions: [CHANGELOG.md](CHANGELOG.md).
 
 ## Does my game work?
 
-See which games work, with emoji statuses and FPS: [compatibility table](docs/COMPATIBILITY_PLAYERS.md).
+Look at the [compatibility table](docs/COMPATIBILITY_PLAYERS.md). It shows the status and the FPS of each tested game.
 The [full compatibility audit](docs/COMPATIBILITY.md) has the details and the known issues.
-Your game is not listed? Test it and tell us in Discord or with the issue form.
+
+The result depends on the CUSA ID, the game update, the console model and the output mode.
+
+Your game is not listed? Test it and tell us in Discord or with the [game report form](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml).
 
 ## Try the beta
 
 Betas are posted first in [Discord](https://discord.gg/ARjeXpZAk). Join to get early builds and to chat with testers.
+
 Share your result with the [game report form](https://github.com/Melnikoff07/vcfg/issues/new?template=game_report.yml):
-game name / CUSA ID, console, FPS before and after, and any problems.
+game name or CUSA ID, console, FPS before and after, and any problems.
 
 ## Help and community
 
@@ -94,152 +134,116 @@ Ask questions and share test results in [Discord](https://discord.gg/ARjeXpZAk).
 
 ## Report a bug
 
-1. In the app, open tab **04 PLUGIN** and press triangle (**debug log on**).
-2. Start the game and make the problem occur again.
-3. Back in the app, press circle (**save report**). If the app shows a 6-character report ID (VCFG ID), write it down.
-4. Open the [bug report form](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml).
-   Attach `vcfg_report.txt` (USB stick, or `/data/vcfg_report.txt` over FTP) and, if you can, `/data/bb_probe/probe.log`.
+1. In the app, open tab **04 PLUGIN** and press triangle (**DEBUG LOG**) to switch the debug log on.
+2. Start the game and make the problem happen again.
+3. Go back to the app and press circle (**REPORT**) to save a report. If the app shows a report ID (`ID: #...`), write it down. Also note the **VCFG ID** from the app header.
+4. Open the [bug report form](https://github.com/Melnikoff07/vcfg/issues/new?template=bug.yml) and attach `vcfg_report.txt`. It is on your USB stick, or at `/data/vcfg_report.txt` over FTP. If you can, attach `/data/bb_probe/probe.log` too.
 
-The report holds the app version, `plugins.ini`, firmware and game versions, settings, plugin files, an automatic
-summary per game and the plugin logs of the last two game starts. A small flight recorder
-(`/data/bb_probe/trace-<TITLE>.txt`: first and last 80 log lines of each game start) is always on, so even a report
-saved with the debug log off shows where a game start stopped.
+> [!IMPORTANT]
+> Do not post PSN IDs, account names or IP addresses in issues.
 
-Do not post PSN IDs, account names or IP addresses in issues.
+What the report contains:
+
+- the app version, the firmware version and the game versions;
+- `plugins.ini`, your settings and the list of plugin files;
+- an automatic summary for each game;
+- the plugin logs of the last two game starts.
+
+A small flight recorder is always on. It saves the first and last 80 log lines of each game start in `/data/bb_probe/trace-<TITLE>.txt`.
+So a report shows where a game start stopped, even when the debug log was off.
 
 ## FAQ and troubleshooting
 
-**The game crashes at start.**
-Turn VCFG off for that game: in the app, select the game and press cross to switch FG off. Then start the game again.
+### The game crashes at start
+
+Turn VCFG off for that game: select the game in the app and press cross to switch FG off. Then start the game again.
+
 If it still crashes with FG off, the cause may be another plugin or patch. Keep only one VCFG plugin active.
-Disable VCFG for **CUSA10237**, which is currently unsupported.
 
-**The in-game menu does not open.**
-Wait about 20 s after the game starts. Then hold **L3+R3 for 3 s**.
-If you changed the menu hotkey in the app (OVERLAY tab, "Menu hotkey"), use your buttons. The change takes effect at the next game start.
+Keep VCFG off for **CUSA10237** and **CUSA19035**. They are not supported at the moment.
 
-**The app shows "NEEDS UPDATE".**
-The plugin that is installed on the console is older than the app. The app installs and updates the plugin when it starts.
+### The in-game menu does not open
+
+Wait about 20 seconds after the game starts. Then hold **L3+R3 for 3 seconds**.
+
+If you changed **Menu hotkey** in the app (tab **03 OVERLAY**), use your own buttons. The change takes effect at the next game start.
+
+### The app shows "NEEDS UPDATE"
+
+The plugin on the console is older than the app. The app installs and updates the plugin when it starts.
+
 To do it again, press cross (**INSTALL**) in **04 PLUGIN**. Then fully restart the game.
 
-**Where are the logs?**
-The report is `/data/vcfg_report.txt` (or on your USB stick). The plugin log is `/data/bb_probe/probe.log`.
-The flight recorder files are `/data/bb_probe/trace-<TITLE>.txt`. A wipe or turn-off in the app keeps these logs.
+### Where are the logs?
 
-**Will a 30 fps game run at a steady 60?**
+- Report: `/data/vcfg_report.txt`, or your USB stick.
+- Plugin log: `/data/bb_probe/probe.log`.
+- Flight recorder: `/data/bb_probe/trace-<TITLE>.txt`.
+
+These logs stay on the console when you turn off or wipe VCFG in the app.
+
+### Will a 30 fps game run at a steady 60?
+
 VCFG doubles the frame rate of the game. You get a steady 60 only when the game holds a steady 30.
 If the game drops to 25, you see about 50. VCFG does not add a variable number of frames to fill up to 60.
 
-**Does it work with 60 fps patches?**
-Not yet. Today, when the game already runs at 60 fps, VCFG does not generate frames. We are working on support for games with 60 fps patches. Follow the progress in Discord.
+### Does it work with 60 fps patches?
 
-**I only want the FPS counter.**
-There is no FPS-counter-only mode yet. When you switch FG off for a game in the app, the app does not load VCFG for that game, so the overlay does not show either.
-In a game that works with VCFG, you can switch FG off in the in-game menu (L3+R3) and keep the overlay on. A separate FPS counter mode is on our list.
+Not by default: when a game already runs at 60 fps, VCFG normally does not generate frames.
+To use FG anyway, turn on **Force FG** in the in-game menu. The game is then paced to 30 fps and FG generates up to 60. Safety checks can still turn FG off.
+
+### I only want the FPS counter
+
+There is no FPS-counter-only mode yet. It is on our list.
+
+When you switch FG off for a game in the app, VCFG is not loaded for that game, so there is no overlay either.
+In a game that works with VCFG, you can switch FG off in the in-game menu (**L3+R3**) and keep the overlay on.
+
 For a simple FPS counter without frame generation, use the one in GoldHEN 2.3 or newer: **Settings → ★ GoldHEN ★ → Game Overlay**. It works without VCFG.
 
-**I see smearing around fast objects.**
-Some smearing at the edges of fast motion is a known limit of generated frames.
-Try another mode (Quality, Fast or Sharp). If it is still bad, send a report and a short video.
+### I see smearing around fast objects
 
-**The overlay says FG is on, but the game does not look smoother.**
+Some smearing at the edges of fast motion is a known limit of generated frames.
+
+Try another mode: Quality, Fast or Sharp. If it is still bad, send a [report](#report-a-bug) and a short video.
+
+### The overlay says FG is on, but the game does not look smoother
+
 Some games stop frame generation after a cutscene or a load, for example when the game sends more work per frame than VCFG can handle.
+
 Send `probe.log` from that session. The log tells us why FG stopped.
 
-**The app keeps VCFG off for my game.**
+### The app keeps VCFG off for my game
+
 Some games use all of the display memory before VCFG loads. Then frame generation cannot start, and the app keeps VCFG off to protect the game.
+
 In the [compatibility table](docs/COMPATIBILITY_PLAYERS.md), these games have the note "FG off (low memory)".
 
-**How do I remove VCFG?**
-In the app, open **04 PLUGIN** and press square (**TURN OFF**) or R2 twice (**WIPE ALL**). See "Disable / clean reset" above.
+## Turn off or remove VCFG
 
----
+In the app, open tab **04 PLUGIN**. Press square (**TURN OFF**), or press R2 twice (**WIPE ALL**).
 
-# For developers
+Both buttons remove:
 
-VCFG (vibe coded frame generator): optical-flow frame generation for games on PS4 consoles running the
-GoldHEN homebrew enabler, as a GoldHEN plugin. The plugin hooks the game's frame
-submission, builds a motion field between the previous and the current game frame on the GPU, synthesises an
-in-between image and presents it before the real frame: a 30 fps game is shown at 60 Hz.
+- the VCFG plugin files;
+- the VCFG entries in `plugins.ini` and the backups of that file;
+- the VCFG settings, adaptation data and profiles.
 
-**Status: experimental.** Compatibility depends on the CUSA ID, game update, console model and output mode.
-See [compatibility and known issues](docs/COMPATIBILITY.md) before enabling FG for a title.
+Both buttons keep the logs in `/data/bb_probe/` and your other plugins.
 
-## New in v2.37
+Do you need a report to share? Save it before you clean.
 
-- **Two engines.** The new engine sits next to CLASSIC, the 2.36 one. `FG PATH` in the launcher selects AUTO, NEW or CLASSIC for each game.
-- **Force FG** keeps generation on in native 60 FPS games: the game runs at 30 and FG makes 60.
-- **Recovery after out-of-memory crashes**: the next launch uses a lighter memory mode.
-- **Plugin updates from the launcher**, installed only after you confirm. The previous version can be restored.
+After you turn VCFG off or on, fully restart the game. The app shows a red **VCFG IS TURNED OFF** banner until you press cross (**INSTALL**) in **04 PLUGIN**.
 
-Install **VCFG_v2.37.pkg** from [the release](https://github.com/Melnikoff07/vcfg/releases/tag/v2.37), start VCFG from the home screen, then fully restart the game.
-Keep only one VCFG plugin active. FG stays off for **CUSA10237**: it has no free video memory.
-See the release notes for the full change list and limitations. Older versions: [CHANGELOG.md](CHANGELOG.md).
+## For developers
 
-*Independent hobby project. Not affiliated with, endorsed or sponsored by Sony Interactive Entertainment or any game
-publisher. "PS4" is a trademark of its owner and is used here only to say which hardware the code runs on. Games are
-referred to by their title IDs. No game code or assets are included.*
+- [Developer guide](docs/DEVELOPMENT.md): how VCFG works, source layout, build, install and test.
+- [How to contribute](docs/CONTRIBUTING.md) and [roadmap](docs/ROADMAP.md).
+- [Security policy](SECURITY.md): how to report a security problem.
 
-## How it works
+## Disclaimer
 
-1. **Observe and admit.** Inspect game buffers, pixel format, command submissions and available DirectMemory before enabling generation.
-2. **Generate.** GPU motion estimation and warping synthesize an intermediate image from consecutive game frames. Memory and presentation paths depend on the engine and title profile.
-3. **Present.** Quality, Fast and Sharp choose different pacing or sharpening behavior. When a runtime safety gate rejects a frame, it falls back to native presentation.
+VCFG is an independent hobby project. It is not affiliated with, endorsed or sponsored by Sony Interactive Entertainment or any game publisher.
 
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Layout
-
-| Path | What |
-|---|---|
-| `launcher/` | the VCFG app (PKG): game cards with console titles and icons, per-game settings, plugin install |
-| `plugin/` | new engine (A20/A22 runtime) for CUSA07439: `source/a20_copy_impl.h`, shaders in `shaders/` |
-| `classic/` | classic engine (v1.16 line) for the other titles and EXPERIMENTAL games; `classic/build.sh` |
-| `overlay/` | in-game menu and FPS counter: CPU renderer (`vov.c`, baked fonts), compositor `osd8.ll`, PC preview |
-| `discovery/` | passive plugin: logs how any game presents frames (no GPU commands, no allocations) |
-| `tools/` | `console.py` (FTP install / logs with backups), `analyze.py`, `elf_arrays.py`, `compat_table.py` (player compatibility table) |
-
-## Build
-
-Requirements: Windows PowerShell, Git Bash, [OpenOrbis toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain),
-GoldHEN Plugins SDK, LLVM (clang, ld.lld), Python 3 (Pillow for `overlay/bake_fonts.py`), an LLVM `llc` with the
-AMDGPU target for shaders.
-
-```powershell
-copy config.example.json config.json                                   # paths and console IP
-powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1          # new engine -> build/vcfg/vcfg.prx
-powershell -NoProfile -ExecutionPolicy Bypass -File classic/build.ps1  # classic engine -> build/classic/vcfg_classic.prx
-powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build_pkg.ps1 -Version 2.37   # -> build/launcher/VCFG_v2.37.pkg
-python -I overlay/preview.py build/preview/vov                         # overlay preview PNGs (after building the DLL, see the script)
-```
-
-The new engine keeps generated shader arrays in `plugin/source/*.h`; after changing IR in `plugin/shaders`,
-regenerate the arrays (`plugin/build_shader.py`) and replace only that shader's block. The classic engine
-regenerates `classic/source/shaders.h` on every build.
-
-The player compatibility table `docs/COMPATIBILITY_PLAYERS.md` is generated from `docs/compatibility-evidence.json`.
-After you change the evidence file, run `python tools/compat_table.py`.
-
-## Install and test (developers)
-
-```powershell
-python -I tools/console.py set CUSA07439 build/vcfg/vcfg.prx
-python -I tools/console.py logs
-```
-
-## Contributing
-
-The most useful contribution right now is a reproducible current-version report with `vcfg_report.txt`.
-See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md), [docs/ROADMAP.md](docs/ROADMAP.md).
-Security problems: see [SECURITY.md](SECURITY.md).
-
-## Rules that keep consoles and saves safe
-
-- Never text-replace inside `shaders.h` / `warp720.h` / `post_cb.h`: regenerate from IR. A global rename once
-  corrupted 75 machine words and silently broke motion search.
-- Never overwrite a PRX a game may have loaded; always a new file name. No hot unload.
-- Never free memory or unregister surfaces before GPU, command and scanout retirement are all proven.
-
----
-
-All game titles and trademarks belong to their owners. VCFG is not affiliated with or endorsed by Sony Interactive Entertainment or any publisher.
+"PS4" is a trademark of its owner. It is used here only to say which hardware the code runs on.
+All game titles and trademarks belong to their owners. Games are referred to by their title IDs. No game code or assets are included.

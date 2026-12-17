@@ -4,8 +4,8 @@ Put README images here. Do not add other image types without a reason.
 
 | File | Used in | Format and size |
 | --- | --- | --- |
-| `banner.png` | Top of `README.md` and `README_RU.md` | PNG, 1280x320 |
-| `compare-1.jpg` to `compare-4.jpg` | "FG off vs FG on" grid in both READMEs | JPEG, 1280x720 source, under 300 KB each |
+| `banner.png` | Top of `README.md`, `README_RU.md` and the translations in `docs/i18n/` | PNG, 1280x320 |
+| `compare-1.jpg` to `compare-4.jpg` | "FG off vs FG on" grid in the same files | JPEG, 1280x720 source, under 300 KB each |
 
 ## Rules
 
