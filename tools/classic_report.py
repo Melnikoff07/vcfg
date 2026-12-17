@@ -24,7 +24,7 @@ def parse_trace(path):
     stats = [float(x) for x in re.findall(r'STAT gnm: ([\d.]+) flips/s', text)]
     # Last five retained samples: this is not the whole session and can be a menu.
     tail = stats[-5:]
-    lat = last(r'LATENCY .*?avg ([\d.]+) max ([\d.]+) ms.*?\| FG (on|off)', text, None)
+    lat = last(r'LATENCY .*?avg ([\d.]+) max ([\d.]+) ms.*?\| FG (on|off|paused \([a-z0-9_]+\))', text, None)
     inert = last(r"inert='([^']*)'", text, None)
     if inert is None:
         state = 'unknown (no decision retained)'
@@ -34,8 +34,8 @@ def parse_trace(path):
         state = 'no startup refusal (visual result unverified)'
     if 'inject skipped: tail marker not found' in text:
         state = 'INERT: NO FLIP TAIL'
-    if lat and lat[2] == 'off':
-        state += '; latest FG off'
+    if lat and lat[2] != 'on':
+        state += '; latest FG ' + lat[2]
     build = last(r'CLASSIC_BUILD (.+)', text, 'not recorded')
     return dict(title=title, file=path.name, engine=last(r'^engine: (\S+)', text),
                 version=last(r'^version: (\S+)', text), build=build,

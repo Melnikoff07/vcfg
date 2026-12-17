@@ -68,6 +68,12 @@ static inline void fill_table8_wh(uint32_t *tb, uint64_t P, uint64_t C, uint64_t
         make_v(tb + 80, WA(W8_S2), 60 * 34 * 4);                        // +0x140 S2
         make_v(tb + 84, WA(W8_GK), 120 * 68 * 4);                       // +0x150 GK
         make_v(tb + 96, WA(W8_FT), 120 * 68 * 8);                       // +0x180 FT: raw me1 field (me1 -> mf8)
+    } else {
+        // No work memory (never allocated, or returned after the late_dm give-up): zero V#s (0 records, reads give 0)
+        // so no table keeps a pointer to freed DirectMemory. The mon (+0x130) and stats (+0x170) slots are left alone.
+        for (int i = 32; i < 76; i++) tb[i] = 0;                    // +0x80..+0x12C L1/L2/L3/V3/V2/F/misc
+        for (int i = 80; i < 92; i++) tb[i] = 0;                    // +0x140..+0x16C S2/GK/+0x160
+        for (int i = 96; i < 100; i++) tb[i] = 0;                   // +0x180 FT
     }
     if (mon)   make_v(tb + 76, (uint64_t)(uintptr_t)mon, 16);           // +0x130 monitor values (CPU written)
     if (stats) make_v(tb + 92, (uint64_t)(uintptr_t)stats, 32);         // +0x170 frame statistics (phase8 -> CPU)

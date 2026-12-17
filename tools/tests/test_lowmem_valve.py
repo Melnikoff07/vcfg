@@ -48,21 +48,38 @@ MAIN_SAFE_ACTIVATE = (
     "    return alloc_dm_range(0, (long)sceKernelGetDirectMemorySize(), need, 0x200000, 3, &g_pre_mem_phys);\n"
     "}\n"
     "static void on_register_buffers_2buf(int count, size_t surf_sz) {\n"
-    "    if (count == 2 && !g_pcopy_avail) {\n"
+    "    if (count == 2 && !g_pcopy_avail && g_cfg.present_copy != 2) {   /* as main.c: no history with present_copy=2 */\n"
     "        if (alloc_pbuf_history(surf_sz)) g_pcopy_avail = 1;\n"
     "    }\n"
     "}\n"
+    "static size_t neo_tiled_scan_bytes(void) { return 0; }   /* base PS4: the Neo tiled floor is off */\n"
+    "typedef struct vcfg_no_file FILE;   /* no stdio here: scan_lin_want's flag file is absent */\n"
+    "static FILE *fopen(const char *p, const char *m) { (void)p; (void)m; return 0; }\n"
+    "static int fclose(FILE *f) { (void)f; return 0; }\n"
+    "static int g_t_is_neo = 0, g_inject_on = 8;   /* base PS4: scan_lin (the linear Neo late group) is off */\n"
+    "static uint32_t tile_idx_now(void) { return 8u; }\n"
+    "static uint64_t g_scan_lin_lo = 0, g_scan_lin_hi = 0;\n"
     + extract_between(
         MAIN_C,
-        "static size_t safe_surface_stride(void)\n{",
+        "static size_t surface_stride_ex(int neo_floor)\n{",
         "static uint64_t g_pace_next = 0;",
     )
 )
-HOOKS_DECLS = extract_between(
+LIVE_TENBIT = extract_between(
+    (ROOT / "classic" / "source" / "canvas_live.h").read_text(encoding="utf-8"),
+    "/* canvas_10bit:",
+    "/* end canvas_10bit */",
+)
+# GAME OOM stamp in the AllocDM hook (HOOKS_CORE): the time is not part of the replayed traces.
+HOOKS_DECLS = "static uint64_t sceKernelGetProcessTime(void) { return 0; }\n" + extract_between(
     HOOKS_H,
     "#define SHAVE_MAX ",
     "// ---- Lock-free API flight ring buffer",
-)
+).replace(  # GAME OOM crash flag: read only by the crash handler, which this harness does not build
+    "static int g_crash_game_oom", "static int __attribute__((unused)) g_crash_game_oom",
+).replace(  # own data bounds: their user (vcfg_probe_set_self in debug_hooks_install) is not extracted
+    "static uintptr_t g_self_data_s = 0, g_self_data_e = 0;",
+    "static uintptr_t __attribute__((unused)) g_self_data_s = 0, __attribute__((unused)) g_self_data_e = 0;")
 HOOKS_VMAP = extract_between(
     HOOKS_H,
     "// ---- Tracked FlexibleMemory-backed virtual ranges ----",
@@ -115,10 +132,11 @@ typedef struct {
     int overlay;
     int present_copy;
     int audio_fix;
+    int force_fg;   /* main.c fg_forced (forcefg core) */
 } fg_config_t;
 
 typedef struct {
-    uint32_t format;
+    uint32_t format, tilingMode, aspectRatio, width, height, pitchInPixel, option, reserved0;   // main.c VoAttr fields
 } VoAttr;
 
 static char g_title_id[16] = "CUSA13323";
@@ -126,7 +144,7 @@ static int g_known_game = 1;
 static int g_safe_done = 0, g_safe_active = 0;
 static int32_t g_game_flip_rate = 0;
 static uint32_t g_bw = 1920, g_bh = 1080, g_pitch = 1920;
-static VoAttr g_attr = { 0x80000000u };
+static VoAttr g_attr = { .format = 0x80000000u };
 static int g_ngame = 2, g_game_idx_hi = 6, g_detected_60fps = 0, g_fmt_supported = 1;
 static uint64_t g_buf[16];
 static int g_mbase = 3, g_nbuf = 0, g_pcopy_avail = 0, g_pcopy_k = 2, g_nmid = 1;
@@ -296,8 +314,10 @@ static int g_sim_checked_release_dm_calls = 0;
 static int g_sim_last_flex_flags = 0;
 static uintptr_t g_sim_fake_va_cursor = 0x330000000000ULL;
 
+static int g_sim_flex_q_zero_nowork = 0;   // 1: once g_pre_work is gone the next query reports 0 free (the game took it)
 static int32_t sceKernelAvailableFlexibleMemorySize(size_t *out)
 {
+    if (g_sim_flex_q_zero_nowork && !g_pre_work) { g_sim_flex_q_zero_nowork = 0; if (out) *out = 0; return 0; }
     if (out) *out = g_sim_flex_avail;
     return 0;
 }
@@ -447,8 +467,13 @@ static int32_t raw_sceKernelAvailableDirectMemorySize(off_t s, off_t e, size_t a
     return 0;
 }
 
+static int g_sim_alloc_fail = 0;   // > 0: the next raw allocations are refused (the kernel's own refusal)
 static int32_t raw_sceKernelAllocateDirectMemory(long s, long e, size_t len, size_t align, int type, long *phys)
 {
+    if (g_sim_alloc_fail > 0) {
+        g_sim_alloc_fail--;
+        return (int32_t)0x80020023u;
+    }
     if (s < 0) s = 0;
     if ((size_t)e > g_sim_dm_total) e = (long)g_sim_dm_total;
     if (align == 0) align = 0x4000u;
@@ -518,7 +543,7 @@ static int32_t raw_sceKernelMapDirectMemory2(void **addr, size_t len, int type, 
         return (int32_t)0x80020016u;
     g_sim_map_dm_calls++;
     void *out_va = NULL;
-    if (g_own_alloc && len <= sizeof(g_backing_buf)) {
+    if (g_own_alloc && len <= sizeof(g_backing_buf) - 0x40000u) {   // the base is aligned up by up to 256 KB
         uintptr_t b = ((uintptr_t)g_backing_buf + 0x3FFFFu) & ~(uintptr_t)0x3FFFFu;
         out_va = (void *)b;
     } else if ((flags & 0x10) && addr && *addr != NULL) {
@@ -592,9 +617,14 @@ static int32_t sceKernelMapFlexibleMemory(void **addr, size_t len, int prot, int
 
 static int32_t sceKernelMunmap(void *addr, size_t len)
 {
-    (void)len;
     if (!addr) return -1;
+    // Own maps share one backing address (g_backing_buf): a DirectMemory map and a flex map can both start there.
+    // The record of the same length is the one unmapped; else the first at that address.
+    int hit = -1;
+    for (int i = 0; i < MAX_FLEX_BLOCKS && hit < 0; i++)
+        if (g_sim_flex[i].in_use && g_sim_flex[i].va == (uintptr_t)addr && g_sim_flex[i].len == len) hit = i;
     for (int i = 0; i < MAX_FLEX_BLOCKS; i++) {
+        if (hit >= 0 && i != hit) continue;
         if (g_sim_flex[i].in_use && g_sim_flex[i].va == (uintptr_t)addr) {
             if (g_sim_flex[i].is_flex) g_sim_flex_avail += g_sim_flex[i].len;
             g_sim_flex[i].in_use = 0;
@@ -955,6 +985,36 @@ static void test_runtime_streaming_and_batchmap_guards(void)
     ASSERT(sceKernelAllocateDirectMemory(0, 0x20000000L, 0x1000000u, 0x10000u, 0, &stream_phys) == 0);
     ASSERT(sceKernelMapDirectMemory(&stream_va, 0x1000000u, 0x32, 0x10, stream_phys, 0x10000u) == 0);
     ASSERT(stream_va != NULL);
+    // the made-up address is above the pool: never one the kernel gave or will give the game (review 2026-11-18, A1:
+    // CUSA04437's real 2 MiB block and the synthetic 8 MiB shared 0x11e000000)
+    // ... or, as here, wholly inside the display block the plugin holds (the kernel cannot give that to the game)
+    ASSERT(g_shave_n >= 1 && g_shaves[g_shave_n - 1].real_len == 0 && g_shaves[g_shave_n - 1].phys == stream_phys);
+    ASSERT(stream_phys >= 0x20000000L ||
+           (g_pre_mem && stream_phys >= g_pre_mem_phys && stream_phys + 0x1000000L <= g_pre_mem_phys + (long)g_pre_size));
+    // a second synthetic chunk does not overlap the first, and one that no longer fits the held block leaves the pool
+    long stream_phys2 = 0;
+    ASSERT(sceKernelAllocateDirectMemory(0, 0x20000000L, 0x400000u, 0x10000u, 0, &stream_phys2) == 0);
+    ASSERT(stream_phys2 >= stream_phys + 0x1000000L || stream_phys2 + 0x400000L <= stream_phys);
+    ASSERT(stream_phys2 >= 0x20000000L ||
+           (g_pre_mem && stream_phys2 >= g_pre_mem_phys && stream_phys2 + 0x400000L <= g_pre_mem_phys + (long)g_pre_size));
+    // further chunks until the held block is used up: the first one that does not fit it must leave the pool
+    int syn_above = (stream_phys >= 0x20000000L) + (stream_phys2 >= 0x20000000L), syn_more = 0;
+    for (int k = 0; k < 12; k++) {
+        long pk = 0;
+        if (sceKernelAllocateDirectMemory(0, 0x20000000L, 0x400000u, 0x10000u, 0, &pk) != 0) break;
+        syn_more++;
+        ASSERT(pk >= 0x20000000L ||
+               (g_pre_mem && pk >= g_pre_mem_phys && pk + 0x400000L <= g_pre_mem_phys + (long)g_pre_size));
+        if (pk >= 0x20000000L) syn_above++;
+    }
+    printf("  synthetic chunks: %d more, %d above the pool (display block 0x%zx)\n", syn_more, syn_above, g_pre_size);
+    ASSERT(syn_above == syn_more + 2);   // second review, A1: EVERY synthetic address is above the pool, the held block gives none
+    // the address itself is aligned as asked (4 MiB request on a pool whose top is only 2 MiB aligned)
+    {
+        long pal = 0;
+        if (sceKernelAllocateDirectMemory(0, 0x20000000L, 0x400000u, 0x400000u, 0, &pal) == 0)
+            ASSERT(pal >= 0x20000000L && (pal & 0x3FFFFFL) == 0);
+    }
 
     // 3. Non-2MB-aligned giant BatchMap bundle in shave_mode=2 (CUSA28561 pattern):
     sim_reset(0x40000000u);
@@ -1155,6 +1215,189 @@ static void test_runtime_streaming_and_batchmap_guards(void)
     g_sim_flex_avail = 0x400000u;
     safe_try_activate(1u);
     ASSERT(g_safe_active == 1 && g_mbuf_state == 1 && g_pre_work != NULL && g_pre_gpu != NULL && g_pbuf == NULL);
+    g_cfg.shave_mode = 0;
+    g_sim_flex_avail = 0x10000000u;
+
+    // 9b. CUSA17722 base PS4 (server report 20261212_100359): the memory valve gave the boot work + gpu blocks to the
+    //     game (step 1, yield_early_dm_in_range). At frame 120 DirectMemory had 0x110000 free (< WORK_SZ_8 = 0x190000)
+    //     and FlexibleMemory 0x200000 (< WORK_SZ_8 + 8 MB): classic refused with NO WORK MEM. After the valve has
+    //     yielded the work block, the work block comes from FlexibleMemory (0x70000 left) and FG turns on. Without the
+    //     valve the gate is unchanged (NO WORK MEM). The overlay then takes no FlexibleMemory (test_cvosd 1e2).
+    // valve, canvas, DirectMemory free, FlexibleMemory free, misaligned FlexibleMemory maps -> expected FG on:
+    //   the gate needs WORK_SZ_8 + 0x48000: the work map's alignment retry (0x19C000) plus a gpu block that falls back
+    //   to FlexibleMemory and retries too (0x3C000). Canvas mode (the canvas pool is g_pre_work) never takes this path.
+    static const struct {
+        int valve, canvas; size_t dm_free, flex; int misal, on; size_t flex_left; const char *refuse;
+    } c9b[] = {
+        {0, 0, 0x110000u, 0x200000u, 0, 0, 0x200000u, "NO WORK MEM"},   // no valve: NO WORK MEM as before
+        {1, 0, 0x110000u, 0x200000u, 0, 1, 0x70000u, ""},    // CUSA17722: gpu block in DirectMemory, work from flex
+        {1, 0, 0x110000u, 0x1D8000u, 0, 1, 0x48000u, ""},    // exactly the threshold
+        {1, 0, 0x110000u, 0x1D7FFFu, 0, 0, 0x1D7FFFu, "NO WORK MEM"},   // one byte below it
+        {1, 0, 0x110000u, 0x1D8000u, 1, 1, 0x3C000u, ""},    // work map alignment retry (0x19C000)
+        {1, 0, 0x10000u, 0x1D8000u, 0, 1, 0x28000u, ""},     // gpu block from flex (DirectMemory < 0x20000) + work
+        // (gpu and work retries together use all 0x1D8000; the simulator gives every own flex map one address, so an
+        //  unmap there cannot tell the two retries apart: that row is not simulated)
+        {1, 1, 0x110000u, 0x200000u, 0, 0, 0x200000u, "CANVAS POOL"},   // canvas mode, flag set: no flex work block
+    };
+    // VALVEFLEX: the path is opt-in (LOG_DIR/valve_flex). vf 0 = no file: every row refuses as before the valve path
+    // existed and no FlexibleMemory is taken; vf 1 = the rows as written.
+    for (int vf = 0; vf < 2; vf++)
+    for (unsigned ci = 0; ci < sizeof(c9b) / sizeof(c9b[0]); ci++) {
+        g_valve_flex_on = vf;
+        int row_on = c9b[ci].on && vf;
+        sim_reset(0x40000000u);
+        reset_shave_state();
+        g_cfg.shave_mode = 2;
+        g_safe_done = 0;
+        g_safe_active = 0;
+        g_last_safe_refuse[0] = 0;
+        g_mbuf_state = 0;
+        g_pbuf = NULL;
+        g_valve_work_yielded = 0;
+        g_valve_flex_work = 0;
+        g_vo_slots = 1u;   // the game's group holds slot 0; earlier rows registered ours
+        g_bw = 1920; g_bh = 1080; g_pitch = 1920;
+        g_fmt_supported = 1; g_ngame = 2; g_game_idx_hi = 6;
+        memset(g_buf, 0, sizeof(g_buf));
+        g_buf[0] = 0x100000000ULL;
+        g_buf[1] = 0x100800000ULL;
+        setup_early_buffers_top_first();
+        ASSERT(g_pre_gpu_phys == 0x3DE00000L && g_pre_work_phys == 0x3DE00000L + (long)GPU_SZ_BASE);
+        if (c9b[ci].valve) {
+            ASSERT(yield_early_dm_in_range(0x3DE00000L, 0x3E000000L, 0x10000u) == 1);
+            ASSERT(g_pre_work == NULL && g_pre_gpu == NULL && g_valve_work_yielded == 1);
+        } else {
+            release_early_gpu();
+            release_early_work();
+            ASSERT(g_pre_work == NULL && g_pre_gpu == NULL && g_valve_work_yielded == 0);
+        }
+        long fill_17722 = 0;
+        g_own_alloc++;
+        ASSERT(raw_sceKernelAllocateDirectMemory((long)c9b[ci].dm_free, 0x3E000000L, 0x3E000000u - c9b[ci].dm_free,
+                                                 0x10000u, 3, &fill_17722) == 0);
+        g_own_alloc--;
+        ASSERT(dm_avail(0x10000u) == c9b[ci].dm_free);
+        g_sim_flex_avail = c9b[ci].flex;
+        g_sim_force_misaligned_flex = c9b[ci].misal;
+        g_canvas_mode = c9b[ci].canvas;
+        safe_try_activate(1u);
+        g_canvas_mode = 0;
+        g_sim_force_misaligned_flex = 0;
+        if (!row_on) {
+            ASSERT(g_safe_active == 0 && g_pre_work == NULL);
+            ASSERT(strcmp(g_last_safe_refuse, c9b[ci].on ? "NO WORK MEM" : c9b[ci].refuse) == 0);
+            ASSERT(g_valve_flex_work == 0);
+        } else {
+            ASSERT(g_safe_active == 1 && g_mbuf_state == 1 && g_last_safe_refuse[0] == 0);
+            ASSERT(g_pre_work != NULL && g_pre_work_phys == -1L && g_pre_work_sz == WORK_SZ_8);
+            ASSERT(g_valve_flex_work == 1);
+            ASSERT((g_pre_gpu_phys < 0) == (c9b[ci].dm_free < GPU_SZ_BASE));
+        }
+        ASSERT(g_sim_flex_avail == (row_on || !c9b[ci].on ? c9b[ci].flex_left : c9b[ci].flex));
+    }
+    g_valve_flex_on = 1;   // 9b2 below starts from the CUSA17722 shape with the flag file present
+
+    // 9b2. After 9b (CUSA17722 shape), a later game arena whose FlexibleMemory tail does not fit in the 0x70000 left.
+    //      sc 0: shave_game_alloc gives the flex work block back (FG paused, hibernating) and the tail fits. Recovery
+    //            takes the work block from DirectMemory only, never from the game's FlexibleMemory; once DirectMemory
+    //            is free again it comes back there and both flags clear.
+    //      sc 1: an intermediate step of a descending-size probe (refused anyway): the work block stays (state 1).
+    //      sc 2: after boot, no plugin DirectMemory block in the range (the refusal is the game's own): it stays too.
+    //      sc 3: the release does not happen (hibernate_flex_work "NOT released"): refused, FG paused, then resumed
+    //            on the kept block after 180 flips.
+    //      sc 4: the work block goes another way (safe_refuse, ladder_enter_scan_only): flag 1 clears.
+    //      sc 5: the kernel refuses the real part after the give-back (state 1, no block); the game's next arena gets
+    //            its tail from that FlexibleMemory, so recovery must not take it back (state 2).
+    for (int sc = 0; sc < 7; sc++) {
+        sim_reset(0x40000000u);
+        reset_shave_state();
+        g_cfg.shave_mode = 2;
+        g_safe_done = 0; g_safe_active = 0; g_last_safe_refuse[0] = 0; g_mbuf_state = 0; g_pbuf = NULL;
+        g_valve_work_yielded = 0; g_valve_flex_work = 0; g_vo_slots = 1u;
+        g_bw = 1920; g_bh = 1080; g_pitch = 1920;
+        g_fmt_supported = 1; g_ngame = 2; g_game_idx_hi = 6;
+        memset(g_buf, 0, sizeof(g_buf));
+        g_buf[0] = 0x100000000ULL;
+        g_buf[1] = 0x100800000ULL;
+        setup_early_buffers_top_first();
+        ASSERT(yield_early_dm_in_range(0x3DE00000L, 0x3E000000L, 0x10000u) == 1);
+        long fill_tail = 0;
+        g_own_alloc++;
+        ASSERT(raw_sceKernelAllocateDirectMemory(0x110000L, 0x3E000000L, 0x3DEF0000u, 0x10000u, 3, &fill_tail) == 0);
+        g_own_alloc--;
+        g_sim_flex_avail = 0x200000u;
+        safe_try_activate(1u);
+        ASSERT(g_safe_active == 1 && g_valve_flex_work == 1 && g_sim_flex_avail == 0x70000u);
+        void *flex_work = g_pre_work;
+        long p_tail = 0;
+        if (sc == 0) {
+            size_t real_av = dm_avail_range(0, 0x40000000L, 0x10000u, NULL);
+            g_sim_flag_at_release = -1;
+            ASSERT(shave_game_alloc(0, 0x40000000L, real_av + 0x100000u, 0x10000u, 3, &p_tail, 1, 0) == 0);
+            ASSERT(g_pre_work == NULL && g_valve_flex_work == 2 && g_mem_hibernating == 1);
+            ASSERT(g_sim_flag_at_release == 2);   // never 0 while the block goes to the game
+            ASSERT(g_sim_flex_avail == 0x200000u);   // the tail is mapped later (MapDirectMemory), from these 0x200000
+            uint32_t hib = g_hibernated_at_flip;
+            ASSERT(try_recover_hibernated_work_at(hib + 400u) == 0 && g_pre_work == NULL);
+            ASSERT(g_sim_flex_avail == 0x200000u && g_mem_hibernating == 1);
+            // the game frees its real part and 1 MiB more: the work block comes back from DirectMemory
+            ASSERT(raw_sceKernelReleaseDirectMemory(p_tail, real_av) == 0);
+            ASSERT(raw_sceKernelReleaseDirectMemory(fill_tail, 0x100000u) == 0);
+            ASSERT(try_recover_hibernated_work_at(hib + 400u) == 1 && g_pre_work && g_pre_work_phys >= 0);
+            ASSERT(g_valve_flex_work == 0 && g_valve_work_yielded == 0 && g_mem_hibernating == 0);
+            ASSERT(g_sim_flex_avail == 0x200000u);
+        } else if (sc == 1 || sc == 2) {
+            // 3 MiB more DirectMemory above the old free part: a real part over 0x40000 and len over 4 MiB with a
+            // tail of 1 MiB, which the work block's 0x190000 would cover
+            ASSERT(raw_sceKernelReleaseDirectMemory(fill_tail, 0x300000u) == 0);
+            long s = sc == 1 ? 0 : 0x110000L;
+            size_t real_av = dm_avail_range(s, 0x3E000000L, 0x10000u, NULL);
+            ASSERT(real_av >= 0x300000u && (sc == 2 || real_av + 0x100000u > 0x400000u));   // sc 1: a probe step
+            ASSERT(shave_game_alloc(s, 0x3E000000L, real_av + 0x100000u, 0x10000u, 3, &p_tail, sc == 1, sc == 1) ==
+                   (int32_t)0x80020023u);
+            ASSERT(g_pre_work == flex_work && g_valve_flex_work == 1 && g_mem_hibernating == 0);
+            ASSERT(g_sim_flex_avail == 0x70000u);
+        } else if (sc == 3) {
+            g_sim_release_blocked = 1;
+            size_t real_av = dm_avail_range(0, 0x40000000L, 0x10000u, NULL);
+            ASSERT(shave_game_alloc(0, 0x40000000L, real_av + 0x100000u, 0x10000u, 3, &p_tail, 1, 0) ==
+                   (int32_t)0x80020023u);
+            g_sim_release_blocked = 0;
+            ASSERT(g_pre_work == flex_work && g_valve_flex_work == 1 && g_mem_hibernating == 1);
+            uint32_t hib = g_hibernated_at_flip;
+            ASSERT(try_recover_hibernated_work_at(hib + 180u) == 1 && g_pre_work == flex_work && g_mem_hibernating == 0);
+            ASSERT(g_valve_flex_work == 1 && g_sim_flex_avail == 0x70000u);
+        } else if (sc == 6) {
+            //      sc 6: FlexibleMemory reads 0 after the give-back (!flex_ok): refused, the block was released, but the
+            //            tail was not placed, so the flag goes back to 1 (not stuck at 2).
+            size_t real_av = dm_avail_range(0, 0x40000000L, 0x10000u, NULL);
+            g_sim_flex_q_zero_nowork = 1;
+            ASSERT(shave_game_alloc(0, 0x40000000L, real_av + 0x100000u, 0x10000u, 3, &p_tail, 1, 0) ==
+                   (int32_t)0x80020023u);
+            ASSERT(g_sim_flex_q_zero_nowork == 0 && g_pre_work == NULL && g_valve_flex_work == 1 && g_mem_hibernating == 1);
+        } else if (sc == 5) {
+            size_t real_av = dm_avail_range(0, 0x40000000L, 0x10000u, NULL);
+            g_sim_alloc_fail = 1;
+            ASSERT(shave_game_alloc(0, 0x40000000L, real_av + 0x100000u, 0x10000u, 3, &p_tail, 1, 0) ==
+                   (int32_t)0x80020023u);
+            ASSERT(g_sim_alloc_fail == 0);   // the refusal was the real part's
+            ASSERT(g_pre_work == NULL && g_valve_flex_work == 1 && g_mem_hibernating == 1);
+            ASSERT(g_sim_flex_avail == 0x200000u);
+            ASSERT(shave_game_alloc(0, 0x40000000L, real_av + 0x100000u, 0x10000u, 3, &p_tail, 1, 0) == 0);
+            ASSERT(g_valve_flex_work == 2 && g_pre_work == NULL);
+            uint32_t hib = g_hibernated_at_flip;
+            ASSERT(try_recover_hibernated_work_at(hib + 400u) == 0 && g_pre_work == NULL);
+            ASSERT(g_sim_flex_avail == 0x200000u && g_mem_hibernating == 1);
+        } else {
+            g_own_alloc++;
+            release_early_work();
+            g_own_alloc--;
+            ASSERT(g_pre_work == NULL && g_valve_flex_work == 0 && g_sim_flex_avail == 0x200000u);
+        }
+        __atomic_store_n(&g_mem_hibernating, 0, __ATOMIC_RELEASE);
+    }
+    g_valve_work_yielded = 0;
+    g_valve_flex_work = 0;
     g_cfg.shave_mode = 0;
     g_sim_flex_avail = 0x10000000u;
 
@@ -1695,6 +1938,25 @@ static void test_runtime_streaming_and_batchmap_guards(void)
         g_cfg.audio_fix = 0;
         for (int i = 0; i < 10; i++) g_title_id[i] = t13323[i];
     }
+
+    // 17. CUSA04437 (open beta 14, 2026-11-18): scan-only after 'already 60 fps' - the plugin holds no DirectMemory
+    //     and has cut no arena, most of the pool is free. The game probes a range that is taken; the kernel refuses.
+    //     The refusal is the game's own and must reach it: no synthetic tail-only chunk, no shave entry. (The fake
+    //     success made the title map FlexibleMemory at a made-up physical address and crash 7 ms later.)
+    {
+        sim_reset(0x40000000u);
+        reset_shave_state();
+        g_cfg.shave_mode = 0;
+        g_mbuf_state = 0;
+        g_flips = 380;
+        ASSERT(!g_pre_mem && !g_pre_work && !(g_pbuf && g_pbuf_phys >= 0));
+        long taken = 0, probe = 0x7777;
+        ASSERT(sceKernelAllocateDirectMemory(0x1000000L, 0x1800000L, 0x800000u, 0x200000u, 3, &taken) == 0);
+        ASSERT(dm_avail(0x200000u) >= 0x30000000u);
+        ASSERT(sceKernelAllocateDirectMemory(0x1000000L, 0x1800000L, 0x800000u, 0x200000u, 3, &probe) == (int32_t)0x80020023u);
+        ASSERT(g_shave_n == 0 && total_shaved_bytes() == 0);
+        // the same refused probe while the plugin does hold its display memory is still answered (scenario 2 above)
+    }
 }
 
 int main(void)
@@ -1719,11 +1981,35 @@ def main() -> None:
     bitcode = out / "test_lowmem_valve.bc"
     full_c = (
         HARNESS_C
+        + "\n/* The existing trace corpus exercises the legacy allocator. */\n"
+        + "static int g_canvas_mode, g_is_neo;\n"
+        + "static int g_classic_lean;   /* classic_lean (test_classic_lean): flag absent here */\n"
+        + "static unsigned g_t_dfmt = 10;\n"
+        # 9b2 sc 3: the work block stays (canvas frame on the GPU in the real plugin)
+        + "static int g_sim_release_blocked;\n"
+        + "static int g_valve_flex_work;   /* main.c defines it below */\n"
+        + "static int g_sim_flag_at_release = -1;   /* g_valve_flex_work when release_early_work runs */\n"
+        + "static int canvas_release_blocked(void)\n"
+        + "{\n"
+        + "    g_sim_flag_at_release = g_valve_flex_work;\n"
+        + "    return g_sim_release_blocked;\n"
+        + "}\n"
+        + "static void canvas_forget_pool(void) {}\n"
+        + "/* scanout_share (SCANOUT-b, tested in test_scanout_share / test_auto_canvas): nothing learned here */\n"
+        + "static int g_ss_memo_boot __attribute__((unused)), g_ss_scan_short __attribute__((unused));\n"
+        + "static int ss_on_refuse(const char *w) { (void)w; return 0; }\n"
+        # vo_submit_flip_raw (main.c, wraps the raw VideoOut call + RAWSUB timing from rawsub_stat.h): stubbed to the raw call
+        + "static int32_t raw_sceVideoOutSubmitFlip(int32_t h, int32_t idx, uint32_t mode, int64_t arg);\n"
+        + "static int32_t vo_submit_flip_raw(int32_t h, int32_t idx, uint32_t mode, int64_t arg) { return raw_sceVideoOutSubmitFlip(h, idx, mode, arg); }\n"
+        + "#define CV_POOL_BYTES 0u\n#define CV_CTL_BYTES 0u\n#define CV_LIMIT (37u << 20)\n"
+        + "\n"
+        + LIVE_TENBIT   # canvas_10bit gate (cv_dfmt_ok) used by safe_try_activate
         + "\n"
         + HOOKS_DECLS
         + "\n"
         + HOOKS_VMAP
         + "\n"
+        + "static int g_cv_np = 0;   /* np_slim: scan_margin and the 64 KB np720 scanout, no netpool here */\n"
         + MAIN_ALLOC_PART1
         + "\n"
         + HOOKS_CORE

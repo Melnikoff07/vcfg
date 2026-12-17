@@ -12,6 +12,7 @@ import json
 import pathlib
 import re
 import subprocess
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
@@ -21,6 +22,9 @@ TWO_BUF_H = (ROOT / "classic" / "source" / "two_buffer_test.h").read_text(encodi
 FG8_H = (ROOT / "classic" / "source" / "fg8_table.h").read_text(encoding="utf-8")
 FAMILIES_H = (ROOT / "overlay" / "title_families.h").read_text(encoding="utf-8")
 TRACES_PATH = ROOT / "tools" / "tests" / "real_traces.json"
+# Field crash traces of unfixed bugs: each must-succeed alloc carries "field_ret" (the ENOMEM seen in the field).
+# Replayed only with --open-bugs, one program per trace, reported as XFAIL/XPASS; never part of the gate.
+OPEN_BUGS_PATH = ROOT / "tools" / "tests" / "real_traces_open_bugs.json"
 
 
 def extract_between(src: str, start_marker: str, end_marker: str) -> str:
@@ -44,7 +48,7 @@ ON_OUR_BUF_LINE = extract_between(
 FG8_RESOLVE_FN = extract_between(
     FG8_H,
     "static inline void fg8_resolve_2buf_history(",
-    "static inline void make_t_ex(",
+    "static uint64_t g_scan_lin_lo",
 )
 FLIP_PCOPY_BLOCK = extract_between(
     MAIN_C,
@@ -66,12 +70,11 @@ REG_FMT_BLOCK = extract_between(
     "uint32_t fam = attr->format >> 24",
     "vov_set_hdr(",
 )
-LATENCY_FG_EXPR_M = re.search(
-    r"\(unsigned long long\)g_lat_n,\s*(.+?),\s*g_cfg\.preset,\s*pend_max\);",
-    MAIN_C,
-)
+# The LATENCY "FG" token is "off" whenever FG is not set up (lat_fg_set); with it set up the token comes from the
+# generated frames on screen (fg_state.h, tools/tests/test_fg_state.py). The sim checks the set-up term.
+LATENCY_FG_EXPR_M = re.search(r"int lat_fg_set = (\(.+?\));", MAIN_C)
 assert LATENCY_FG_EXPR_M is not None, "Could not find LATENCY FG expression in classic/source/main.c"
-LATENCY_FG_EXPR = LATENCY_FG_EXPR_M.group(1)
+LATENCY_FG_EXPR = LATENCY_FG_EXPR_M.group(1) + ' ? "on" : "off"'
 REG_BUF_LOOP = extract_between(
     REG_HOOK_SRC,
     "for (int i = 0; addresses && i < bufferNum && startIndex + i < 16; i++) {",
@@ -101,15 +104,25 @@ MAIN_ALLOC_PART2 = extract_between(
     "static size_t dm_avail(size_t align)",
     "static void gpu_init(void)",
 )
+# The CUSA11456 family deferral check and the hook's own display-buffer allocation when no early block is held (top of the pool, else first fit): its
+# placement moves the game's post-RegisterBuffers arenas (CUSA11456 family, field CUSA13323 s1r1).
+ALLOC_MBUFS_FN = extract_between(
+    MAIN_C, "#define FAMILY_POST_REG_DM", "// End of the game's own display indices"
+)
 PCOPY_GATE_HAS_MAX_EXTRA = 1 if ("nm < 2 && max_extra >= 2" in MAIN_C or "nm < 2 && nm < max_extra" in MAIN_C) else 0
 HAS_CUSA10249_AUDIO_FIX = 1 if "cusa10249_audio_fix" in HOOKS_H else 0
 HAS_FAMILY_AUDIO_FIX = 1 if "cusa04529_audio_fix" in HOOKS_H else 0
 HAS_CUSA10249_PRO_DEFAULT_AF2 = 1 if "(g_is_neo > 0) ? 2 : 1" in MAIN_C else 0
-HOOKS_DECLS = extract_between(
+# GAME OOM stamp in the AllocDM hook (HOOKS_CORE): the time is not part of the replayed traces.
+HOOKS_DECLS = "static uint64_t sceKernelGetProcessTime(void) { return 0; }\n" + extract_between(
     HOOKS_H,
     "#define SHAVE_MAX ",
     "// ---- Lock-free API flight ring buffer",
-)
+).replace(  # GAME OOM crash flag: read only by the crash handler, which this harness does not build
+    "static int g_crash_game_oom", "static int __attribute__((unused)) g_crash_game_oom",
+).replace(  # own data bounds: their user (vcfg_probe_set_self in debug_hooks_install) is not extracted
+    "static uintptr_t g_self_data_s = 0, g_self_data_e = 0;",
+    "static uintptr_t __attribute__((unused)) g_self_data_s = 0, __attribute__((unused)) g_self_data_e = 0;")
 HOOKS_VMAP = extract_between(
     HOOKS_H,
     "// ---- Tracked FlexibleMemory-backed virtual ranges ----",
@@ -183,6 +196,7 @@ typedef struct {
     int present_copy;
     int two_buffer;
     int audio_fix;
+    int force_fg;   /* main.c fg_forced (forcefg core) */
 } fg_config_t;
 
 typedef struct {
@@ -198,7 +212,9 @@ typedef struct {
 static char g_title_id[16] = "UNKNOWN";
 static int g_known_game = 0;
 static int g_sim_neo = 0;
-static fg_config_t g_cfg = { 1, 0, 0, 0, 0, 0, 0 };
+static fg_config_t g_cfg = { 1, 0, 0, 0, 0, 0, 0, 0 };
+static int g_reg_deferred = 0, g_user_reg_mode = 0, g_user_shave_mode = 0;   // main.c declares these before cfg_apply_live, outside the extracted range
+static void scan_lin_attr(VoAttr *a) { (void)a; }   // main.c: the linear Neo late group (off in this harness)
 static int g_dm_hooks = 1;
 static volatile int g_own_alloc = 0;
 static uint32_t g_dbg_allocs = 0;
@@ -287,6 +303,12 @@ static int g_sim_map_dm_calls = 0;
 static int g_sim_map_flex_calls = 0;
 static int g_sim_last_flex_flags = 0;
 static uintptr_t g_sim_fake_va_cursor = 0x550000000000ULL;
+/* VideoOut keeps the pages of registered display buffers: a release of them returns 0 but frees nothing
+   until the buffers are unregistered (field: valve release with free_2mb unchanged). Opt-in per trace. */
+#define SIM_MAX_PINS 2
+static int g_sim_pin_display = 0;
+static int g_sim_npins = 0;
+static struct { long start, end; } g_sim_pins[SIM_MAX_PINS];
 
 static int32_t sceKernelAvailableFlexibleMemorySize(size_t *out)
 {
@@ -325,6 +347,8 @@ static void sim_reset(size_t dm_total)
     g_sim_map_flex_calls = 0;
     g_sim_last_flex_flags = 0;
     g_sim_fake_va_cursor = 0x550000000000ULL;
+    g_sim_pin_display = 0;
+    g_sim_npins = 0;
 
     g_dm_hooks = 1;
     g_own_alloc = 0;
@@ -465,7 +489,7 @@ static int32_t raw_sceKernelAllocateDirectMemory(long s, long e, size_t len, siz
     return (int32_t)0x80020023u;
 }
 
-static int32_t raw_sceKernelReleaseDirectMemory(long phys, size_t len)
+static int32_t sim_release_dm_range(long phys, size_t len)
 {
     long rel_end = phys + (long)len;
     for (int i = 0; i < MAX_DM_BLOCKS; i++) {
@@ -487,6 +511,22 @@ static int32_t raw_sceKernelReleaseDirectMemory(long phys, size_t len)
         }
     }
     return 0;
+}
+static int32_t raw_sceKernelReleaseDirectMemory(long phys, size_t len)
+{
+    long rel_end = phys + (long)len;
+    if (g_sim_pin_display && g_mbuf_state == 1) {
+        for (int i = 0; i < g_sim_npins; i++) {
+            long ps = g_sim_pins[i].start, pe = g_sim_pins[i].end;
+            if (rel_end <= ps || phys >= pe) continue;
+            printf("SIM: release 0x%lx..0x%lx of VideoOut-registered display 0x%lx..0x%lx kept pinned\n", phys, rel_end, ps, pe);
+            /* head and tail may overlap another pin */
+            if (phys < ps) raw_sceKernelReleaseDirectMemory(phys, (size_t)(ps - phys));
+            if (rel_end > pe) raw_sceKernelReleaseDirectMemory(pe, (size_t)(rel_end - pe));
+            return 0;
+        }
+    }
+    return sim_release_dm_range(phys, len);
 }
 
 static int32_t sceKernelUsleep(uint32_t usec)
@@ -618,11 +658,16 @@ static inline void cusa10249_apply_deferred_tail_if_needed(void) {}
 static size_t g_af_main_t0_len = 0;
 static int g_af_t3_arenas = 0;
 static size_t g_af_preshave_len = 0;
+static uint64_t g_af_preshave_us = 0;
 static inline int cusa04529_audio_fix(void) { return cusa10249_audio_fix(); }
 #endif
 
+static int g_sim_reg_deferred = 0;   // the hook deferred early display buffers to the late path (reg_early_must_defer)
+
 static void reset_shave_state(void)
 {
+    g_sim_reg_deferred = 0;
+    g_reg_deferred = 0;
     memset(g_shaves, 0, sizeof(g_shaves));
     g_shave_n = 0;
     g_shave_phys = 0;
@@ -668,9 +713,10 @@ static void apply_title_defaults_sim(const char *tid)
     g_cfg.reg_mode = 0;
     g_cfg.pace_order = 0;
     /* cfg_apply_title_defaults: CUSA10249 defaults to 1 on both base PS4 and PS4 Pro (audio_fix=2 is opt-in via config-CUSA10249.ini),
-     * the rest of the CUSA04529 family defaults to 1 on base PS4 only. */
+     * the rest of the CUSA04529 family defaults to 1 on base PS4 only, except CUSA07820 (0: SIGBUS after the pre-shave). */
     g_cfg.audio_fix = (strcmp(g_title_id, "CUSA10249") == 0) ? ((__HAS_CUSA10249_PRO_DEFAULT_AF2__ && g_sim_neo) ? 2 : 1) : 0;
-    if (__HAS_FAMILY_AUDIO_FIX__ && !g_cfg.audio_fix && vcfg_in_family(g_title_id, "CUSA04529") && !g_sim_neo) g_cfg.audio_fix = 1;
+    if (__HAS_FAMILY_AUDIO_FIX__ && !g_cfg.audio_fix && vcfg_in_family(g_title_id, "CUSA04529") && !g_sim_neo &&
+        strcmp(g_title_id, "CUSA07820") != 0) g_cfg.audio_fix = 1;
     if (vcfg_in_family(g_title_id, "CUSA11456")) {
         g_cfg.present_copy = 2;
         g_cfg.two_buffer = 0;
@@ -694,6 +740,17 @@ static void apply_title_defaults_sim(const char *tid)
     }
 }
 
+static void sim_pin_add(long phys, size_t len)
+{
+    if (len == 0) return;
+    if (g_sim_npins >= SIM_MAX_PINS) {
+        printf("SIM ASSERT FAILED: more than %d registered display ranges to pin (0x%lx len 0x%zx)\n", SIM_MAX_PINS, phys, len);
+        exit(1);
+    }
+    g_sim_pins[g_sim_npins].start = phys;
+    g_sim_pins[g_sim_npins].end = phys + (long)len;
+    g_sim_npins++;
+}
 static void setup_plugin_load_early(size_t dm_sz, long pre_occ)
 {
     sim_reset(dm_sz);
@@ -858,7 +915,9 @@ static void replay_register_buffers(int start_idx, int num_buf, uint32_t bw, uin
     size_t calc = (size_t)pitch * (size_t)((bh + 63u) & ~63u) * 4u;
     size_t one = (calc + 0x7FFFFu) & ~(size_t)0x7FFFFu;
     if (one >= 0x100000u && one <= 0x4000000u && bw >= 1280u && bh >= 720u && bw <= 3840u && bh <= 2160u) {
-        int want_pcopy = (g_ngame == 2);
+        /* main.c RegisterBuffers hook rule; the sim has no ini files, so g_cfg.present_copy stands in for
+           read_present_copy_raw() (title defaults only) */
+        int want_pcopy = (g_cfg.present_copy == 1) || (g_cfg.present_copy == 0 && g_ngame == 2);
         int hi_res = (bw > 1920u || bh > 1080u);
         int stream_3buf = (!want_pcopy &&
                            ((!g_known_game && g_dbg_allocs >= 32u) ||
@@ -870,6 +929,18 @@ static void replay_register_buffers(int start_idx, int num_buf, uint32_t bw, uin
             : (stream_3buf ? 1 : ((hi_res || !g_known_game) ? 2 : 3));
         int max_extra = 16 - g_ngame;
         if (max_extra > cap_extra) max_extra = cap_extra;
+        int mem_tight = (g_shave_orig_len > 0) || g_mem_tight || (g_pre_mem && g_pre_size < 0x2000000u);
+        size_t rd_free = 0, rd_need = 0;
+        size_t rd_total = (one * (size_t)(mem_tight ? 1 : max_extra) + 0x1FFFFFu) & ~(size_t)0x1FFFFFu;
+        if (reg_early_must_defer(rd_total, &rd_free, &rd_need)) {
+            reg_early_defer_apply();
+            g_sim_reg_deferred = 1;
+            g_mbuf_state = 0;
+            g_vq_on = 0;
+            return;
+        }
+        for (int want = (mem_tight ? 1 : max_extra); !g_pre_mem && want >= 1; want--)
+            alloc_mbufs((one * (size_t)want + 0x1FFFFFu) & ~(size_t)0x1FFFFFu);
         if (g_pre_mem) {
             int nm = (int)(g_pre_size / one);
             if (nm > max_extra) nm = max_extra;
@@ -881,6 +952,8 @@ static void replay_register_buffers(int start_idx, int num_buf, uint32_t bw, uin
                     shrink_early_mem_to_ex(used_pre, 0);
                 }
                 void *m2_va = NULL;
+                long m2_pin_phys = 0;
+                size_t m2_pin_len = 0;
                 int nm2 = 0;
                 if (want_pcopy && nm < 2 && (__PCOPY_HAS_MAX_EXTRA__ ? (nm < max_extra) : 1) && one < 0x1000000u) {
                     size_t need2 = (one * (size_t)(2 - nm) + 0x1FFFFFu) & ~(size_t)0x1FFFFFu;
@@ -894,7 +967,7 @@ static void replay_register_buffers(int start_idx, int num_buf, uint32_t bw, uin
                         if (r2 != 0) r2 = sceKernelAllocateDirectMemory(0, (long)range, need2, 0x200000u, 3, &m2_phys);
                         if (r2 == 0) {
                             sceKernelMapDirectMemory(&m2_va, need2, 0x33, 0, m2_phys, 0x200000u);
-                            if (m2_va) nm2 = 2 - nm;
+                            if (m2_va) { nm2 = 2 - nm; m2_pin_phys = m2_phys; m2_pin_len = need2; }
                         }
                         g_own_alloc--;
                     }
@@ -907,6 +980,11 @@ static void replay_register_buffers(int start_idx, int num_buf, uint32_t bw, uin
                     g_buf[base + i] = 0x881200000ULL + (uint64_t)i * one;
                 g_nbuf = base + nm;
                 g_mbuf_state = 1;
+                g_sim_npins = 0;
+                if (g_sim_pin_display) {
+                    sim_pin_add(g_pre_mem_phys, g_pre_size);
+                    sim_pin_add(m2_pin_phys, m2_pin_len);
+                }
                 on_register_buffers_2buf(g_ngame, calc);
                 return;
             }
@@ -1124,6 +1202,9 @@ def generate_family_audio_c(traces: list[dict]) -> list[str]:
             reg_i = next(i for i, ev in enumerate(events) if ev["op"] == "reg_buffers")
             first = events[:reg_i] + [events[audio_i]] + [ev for i, ev in enumerate(events[reg_i:], reg_i) if i != audio_i]
             modes.append(("audio_first", 0, None, first))
+        if tid == "CUSA07820":
+            # Defaults to audio_fix=0: an explicit audio_fix=1 keeps the Variant C pre-shave path covered.
+            modes.append(("af1", 0, 1, events))
         for mode, neo, af, evs in modes:
             tag = f"{tkey}_audio_{mode}"
             lines.append(f"    /* Family audio_fix: {tkey} [{mode}] */")
@@ -1217,7 +1298,9 @@ def generate_family_audio_c(traces: list[dict]) -> list[str]:
                         )
                         lines.append(f"            if (r == 0) sceKernelReleaseDirectMemory(p, {elen}ULL);")
                     lines.append("        }")
-            fix_on = mode in ("default", "af2", "audio_first") or (mode == "neo" and tid == "CUSA10249")
+            # CUSA07820 defaults to audio_fix=0 (cfg_apply_title_defaults): only an explicit audio_fix turns it on.
+            default_on = tid != "CUSA07820"
+            fix_on = mode in ("af1", "af2") or (mode in ("default", "audio_first") and default_on) or (mode == "neo" and tid == "CUSA10249")
             if fix_on:
                 variant = 2 if mode == "af2" else 1
                 engaged = expected_preshave(tr, variant)
@@ -1266,16 +1349,18 @@ def generate_family_audio_c(traces: list[dict]) -> list[str]:
                     )
                     if variant == 2:
                         lines.append(f'        ASSERT_MSG(g_sim_map_flex_calls == flex_calls_boot, "{tag}", 907, g_sim_map_flex_calls);')
-                if console_boot and mode in ("default", "audio_first"):
+                if console_boot and mode in ("default", "audio_first", "af1"):
                     # Console boot with the fix: the audio allocation sits right below the 8 MB display buffer at the top.
                     top = int(dm_sz, 16) - 0x800000 - AUDIO_LEN
                     lines.append(f'        ASSERT_MSG(audio_p_last == {hex(top)}LL && g_pre_mem_phys == {hex(top + AUDIO_LEN)}LL, "{tag}", 909, audio_p_last);')
             else:
                 lines.append(f'        ASSERT_MSG(cusa04529_audio_fix() == 0 && g_af_preshave_len == 0, "{tag}", 910, g_cfg.audio_fix);')
                 if mode == "af0" and console_boot:
-                    # audio_fix=0 reproduces the console boot: the audio allocation lands on the synthetic chunk.
-                    audio_ev = next(ev for ev in events if ev["op"] == "alloc" and int(ev["len"], 16) == AUDIO_LEN and ev["type"] == 0)
-                    lines.append(f'        ASSERT_MSG(n_audio == 1 && n_audio_syn == 1 && audio_p_last == {audio_ev["orig_phys"]}LL, "{tag}", 911, audio_p_last);')
+                    # audio_fix=0 reproduces the console boot: the audio allocation lands on the synthetic chunk. The
+                    # chunk is checked, not the number the code of that day returned (the address recorded in the log
+                    # lay inside the display reserve; since the review of 2026-11-18 a synthetic address is never one
+                    # the kernel can hand out: it lies at or above the top of the DirectMemory pool).
+                    lines.append(f'        ASSERT_MSG(n_audio == 1 && n_audio_syn == 1 && audio_p_last >= {dm_sz}LL, "{tag}", 911, audio_p_last);')
             lines.append(f'        ASSERT_MSG(on_sub() >= 0, "{tag}", 1000, 0);')
             lines.append("        (void)flex_avail_boot; (void)flex_avail_pre_reg; (void)arena_tail_va; (void)tail_pending_at_arena; (void)tail_flex_at_arena; (void)n_tail_unmapped_at_arena;")
             lines.append("        (void)flex_calls_boot; (void)flex_calls_pre_reg; (void)n_audio; (void)n_audio_real; (void)n_audio_syn; (void)n_audio_flex_map; (void)n_audio_failed; (void)audio_p_last;")
@@ -1679,10 +1764,14 @@ def generate_trace_c(traces: list[dict]) -> str:
         lines.append("    {")
         lines.append(f"        g_sim_neo = {int(tr.get('neo', 1 if int(dm_sz, 16) > 0x137200000 else 0))};")
         lines.append(f'        apply_title_defaults_sim("{tid}");')
-        if "shave_mode" in tr:
-            lines.append(f'        g_cfg.shave_mode = {int(tr["shave_mode"])};')
+        for cfg_key in ("shave_mode", "reg_mode"):
+            if cfg_key in tr:
+                lines.append(f"        g_cfg.{cfg_key} = {int(tr[cfg_key])};")
         lines.append(f"        setup_plugin_load_early({dm_sz}ULL, {pre_occ}LL);")
-        if tkey in ("CUSA13323_0x13ca00000", "CUSA11456_0x13ca00000"):
+        lines.append(f"        g_sim_pin_display = {int(tr.get('pin_registered_display', 0))};")
+        if "flex_avail" in tr:
+            lines.append(f"        g_sim_flex_avail = {tr['flex_avail']}u;")
+        elif tkey in ("CUSA13323_0x13ca00000", "CUSA11456_0x13ca00000"):
             lines.append("        g_sim_flex_avail = 0x2C00000u;")
         elif tkey == "CUSA10249_0x137200000":
             lines.append("        g_sim_flex_avail = 0xE00000u;")
@@ -1758,6 +1847,10 @@ def generate_trace_c(traces: list[dict]) -> str:
             )
         if tkey == "CUSA13323_0x164a00000":
             lines.append(f'        ASSERT_MSG((g_pre_mem != NULL || dm_avail(0x200000u) >= 0x800000u) && g_pbuf == NULL && g_vq_on == 0 && g_dbg_alloc_fail == 0, "{tkey}", 997, g_dbg_alloc_fail);')
+        if tkey == "CUSA13323_0x13ca00000_cfg_s1_r1":   # field 184C6D: no room for early buffers -> late path, 2/2
+            lines.append(f'        ASSERT_MSG(g_sim_reg_deferred == 1 && g_cfg.reg_mode == 2 && g_cfg.shave_mode == 2 && g_mbuf_state == 0, "{tkey}", 994, g_cfg.shave_mode);')
+        if tkey == "CUSA13323_0x164a00000_cfg_s1_r1_synth":   # Pro pool: room left, reg_mode=1 kept
+            lines.append(f'        ASSERT_MSG(g_sim_reg_deferred == 0 && g_cfg.reg_mode == 1 && g_cfg.shave_mode == 1 && g_mbuf_state == 1 && g_pre_mem != NULL, "{tkey}", 994, g_mbuf_state);')
         lines.append("        for (int bi = 0; bi < 16; bi++) {")
         lines.append("            if (g_mbuf_state != 1) {")
         lines.append(f'                ASSERT_MSG(!IS_MID(bi) && !sim_on_our_buf(bi), "{tkey}", 996, bi);')
@@ -1849,11 +1942,31 @@ def generate_trace_c(traces: list[dict]) -> str:
 
 
 def main() -> None:
-    traces = json.loads(TRACES_PATH.read_text(encoding="utf-8"))
+    if "--open-bugs" in sys.argv[1:]:
+        run_open_bugs()
+        return
+    build_and_run(json.loads(TRACES_PATH.read_text(encoding="utf-8")), "test_real_traces", check=True)
+
+
+def run_open_bugs() -> None:
+    traces = json.loads(OPEN_BUGS_PATH.read_text(encoding="utf-8"))
+    xpass = 0
+    for tr in traces:
+        res = build_and_run([tr], f"open_bug_{tr['trace_key']}", check=False)
+        fail = [ln for ln in res.stdout.splitlines() if "TRACE ASSERT FAILED" in ln]
+        if res.returncode == 0:
+            xpass += 1
+            print(f"XPASS {tr['trace_key']}: replay passes; bug not reproduced by the sim")
+        else:
+            print(f"XFAIL {tr['trace_key']}: {fail[0] if fail else 'rc=%d' % res.returncode}")
+    print(f"open-bug traces: {len(traces) - xpass} XFAIL, {xpass} XPASS")
+
+
+def build_and_run(traces: list[dict], stem: str, check: bool) -> subprocess.CompletedProcess:
     out = ROOT / "build" / "tests"
     out.mkdir(parents=True, exist_ok=True)
-    source = out / "test_real_traces.c"
-    bitcode = out / "test_real_traces.bc"
+    source = out / f"{stem}.c"
+    bitcode = out / f"{stem}.bc"
     init_mbase_m = re.search(r"static int g_mbase\s*=\s*(\d+);", MAIN_MBASE_DECLS)
     init_mbase = init_mbase_m.group(1) if init_mbase_m else "3"
     harness_c = HARNESS_C.replace("__MAIN_MBASE_DECLS__", MAIN_MBASE_DECLS).replace("__INIT_G_MBASE__", init_mbase)
@@ -1870,6 +1983,10 @@ def main() -> None:
     )
     full_c = (
         harness_c
+        + "\n/* The existing trace corpus exercises the legacy allocator. */\n"
+        + "static int g_canvas_mode;\n"
+        + "static int canvas_release_blocked(void) { return 0; }\n"
+        + "static void canvas_forget_pool(void) {}\n"
         + "\n"
         + FAMILIES_BODY
         + "\n"
@@ -1877,11 +1994,14 @@ def main() -> None:
         + "\n"
         + HOOKS_VMAP
         + "\n"
+        + "static uint32_t g_cv_np = 0;   /* np_slim: scan_margin (main.c), no netpool here */\n"
         + MAIN_ALLOC_PART1
         + "\n"
         + HOOKS_CORE
         + "\n"
         + MAIN_ALLOC_PART2
+        + "\n"
+        + ALLOC_MBUFS_FN
         + "\n"
         + BATCH_HARNESS_C
         + "\n"
@@ -1913,7 +2033,9 @@ def main() -> None:
         ],
         check=True,
     )
-    subprocess.run([str(llvm / "lli.exe"), "--dlopen=msvcrt.dll", str(bitcode)], check=True)
+    if check:
+        return subprocess.run([str(llvm / "lli.exe"), "--dlopen=msvcrt.dll", str(bitcode)], check=True)
+    return subprocess.run([str(llvm / "lli.exe"), "--dlopen=msvcrt.dll", str(bitcode)], capture_output=True, text=True)
 
 
 if __name__ == "__main__":

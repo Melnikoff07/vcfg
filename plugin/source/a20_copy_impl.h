@@ -361,9 +361,12 @@ static void a21_parse_key(const char *line,int *enabled)
 {
     int v;
     if (sscanf(line,"enabled=%d",&v)==1) *enabled=v==1;
-    else if (sscanf(line,"preset=%d",&v)==1) a21_preset = v < 0 ? 0 : (v > 2 ? 2 : v);
-    else if (sscanf(line,"sharp=%d",&v)==1 && v>=0 && v<=100) a21_sharp=(unsigned)v;
-    else if (sscanf(line,"enhance=%d",&v)==1 && v>=0 && v<=2) a21_enhance=(unsigned)v;
+    // SLIM (owner, 2026-11-18; second review, B): this engine does frame generation only, as the classic one does
+    // (classic/source/main.c cfg_slim). The keys are still read, so an old vcfg.ini parses, and are fixed off:
+    // Quality preset, no sharpening, no Enhance - the post pass on generated and real frames is never queued.
+    else if (sscanf(line,"preset=%d",&v)==1) a21_preset = 0;
+    else if (sscanf(line,"sharp=%d",&v)==1) a21_sharp=0u;
+    else if (sscanf(line,"enhance=%d",&v)==1) a21_enhance=0u;
     else if (sscanf(line,"overlay=%d",&v)==1 && v>=0 && v<=8) a21_overlay=(unsigned)v;
     else if (sscanf(line,"opacity=%d",&v)==1 && v>=20 && v<=100) a21_opacity=(unsigned)v;
     else if (sscanf(line,"menu_combo=%d",&v)==1) __atomic_store_n(&a20_menu_combo,menu_combo_sanitize((uint32_t)v),__ATOMIC_RELAXED);
@@ -407,14 +410,9 @@ static void a21_menu_adjust(unsigned row,int dir,int cross)
     if (row==0) {
         int on=__atomic_load_n(&a20_enabled,__ATOMIC_ACQUIRE);
         __atomic_store_n(&a20_enabled,cross?!on:dir>0,__ATOMIC_RELEASE);
-    } else if (row==1) {
-#if A21_SCHED
-        int right = cross || dir > 0;
-        a21_preset = (a21_preset + (right ? 1 : 2)) % 3;
-        __atomic_store_n(&a21_sched_reset,1,__ATOMIC_RELEASE);
-#else
-        return; // FAST needs the scheduler stage.
-#endif
+    } else if (row==1 || row==2 || row==3) {
+        (void)cross; (void)dir;
+        return; // SLIM: Mode, Sharpness and Enhance are fixed off (a21_parse_key): the menu cannot change them either
     } else if (row==6) {
         lg("A21_FPS_LOCK_UNAVAILABLE reason=no_game_pacing_contract\n");return;
     } else {
@@ -495,7 +493,7 @@ static int a21_vov_ready(void)
     vov_init_size(mem,A20_OVL_BYTES);
     vov_read_title(a21_vov_title,sizeof(a21_vov_title));
     if (!a21_vov_title[0]) vov_cpy(a21_vov_title,g_title_id,sizeof(a21_vov_title));
-    lg("A21_OVERLAY ready %p title '%s'\n",mem,a21_vov_title);
+    lg("A21_OVERLAY ready %p title %s\n",mem,g_title_id);   // the id, never the game's name
     a21_vov_state=1;return 1;
 }
 static void a21_vov_row(VovMenu *m,const char *label,int kind,int on,int pct,const char *value)

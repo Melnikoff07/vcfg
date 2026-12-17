@@ -135,10 +135,21 @@ static inline void *vcfg_alloc_stub_mem(uint64_t fn_ptr, size_t sz)
     return NULL;
 }
 
+// shadPS4 L2 export thunk: 49 BB <imm64> 41 FF E3 CC (movabs r11, imm64; jmp r11; pad), 13 bytes + 0xCC padding.
+static inline int vcfg_is_l2_thunk(const uint8_t *p)
+{
+    return p[0] == 0x49u && p[1] == 0xBBu && p[10] == 0x41u && p[11] == 0xFFu && p[12] == 0xE3u && p[13] == 0xCCu;
+}
+
 static inline void vcfg_build_stub(Detour *d, uint64_t fn_ptr, size_t ins_sz)
 {
     const uint8_t *p = (const uint8_t *)(uintptr_t)fn_ptr;
     uint8_t *dst = (uint8_t *)d->StubPtr;
+    // L2 thunk is position independent (jmp r11 never returns): re-emit movabs r11 + jmp r11 with the same imm64.
+    if (ins_sz == 14 && vcfg_is_l2_thunk(p)) {
+        memcpy(dst, p, 13);
+        return;
+    }
     size_t off = 0;
     size_t out = 0;
     while (off < ins_sz) {
@@ -241,6 +252,7 @@ static inline int vcfg_can_patch_pi14(uint64_t fn_ptr, const char *name, size_t 
     (void)name;
     const uint8_t *p = (const uint8_t *)(uintptr_t)fn_ptr;
     if (p[0] == 0xE9u || p[0] == 0xEBu) return 0;
+    if (vcfg_is_l2_thunk(p)) { *out_ins_sz = 14; return 1; }
     size_t off = 0;
     while (off < 14) {
         hde64s hs;

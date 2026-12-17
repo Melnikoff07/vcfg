@@ -440,5 +440,34 @@ class BenchmarkTest(unittest.TestCase):
             self.assertEqual(rep['summary']['low_motion_steps_count'], 6)
 
 
+class AbToolsTest(unittest.TestCase):
+    def test_dilate_matches_brute_force(self):
+        rng = np.random.default_rng(3)
+        m = rng.random((23, 31)) > 0.97
+        for r in (0, 1, 4):
+            ref = np.zeros_like(m)
+            for y, x in zip(*np.nonzero(m)):
+                ref[max(y - r, 0):y + r + 1, max(x - r, 0):x + r + 1] = True
+            np.testing.assert_array_equal(metrics.dilate(m, r), ref)
+
+    def test_moving_mask_threshold_any_channel(self):
+        a = np.zeros((40, 40, 3))
+        b = a.copy()
+        b[20, 20, 2] = 3 / 255
+        b[5, 5, 0] = 1 / 255
+        m = metrics.moving_mask(a, b)
+        self.assertEqual(int(m.sum()), 17 * 17)
+        self.assertTrue(m[12, 28] and not m[11, 20] and not m[5, 5])
+
+    def test_sheet_picks_disjoint_worst_tiles(self):
+        import sheet
+        score = np.zeros((64, 96))
+        score[40:56, 72:88] = 5
+        score[0:16, 0:16] = 1
+        picks, size = sheet.pick_tiles(score, 2, 16)
+        self.assertEqual(size, 16)
+        self.assertEqual([(y, x) for _, y, x in picks], [(40, 72), (0, 0)])
+
+
 if __name__ == '__main__':
     unittest.main()

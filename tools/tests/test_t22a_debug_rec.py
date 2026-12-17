@@ -345,6 +345,7 @@ typedef struct {{ int present_copy, dbg_mark_gen, dbg_rec_shift; }} fg_config_t;
 
 static fg_config_t g_cfg;
 static int g_mon_on = 1, g_opt_early = 0, g_pcopy_on = 0, g_s14_tail_extra = 0;
+static volatile int g_pacefix = 0;   /* PACEFIX switch read by pace_vblank_ex (0 = absent) */
 static int g_ngame = 3, g_mbase = 3, g_last_real_buf = -1, g_handle = 1;
 static uint32_t g_flips = 0;
 static uint64_t g_dbl_frames = 0;

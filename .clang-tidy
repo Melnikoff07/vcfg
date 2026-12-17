@@ -1,0 +1,72 @@
+---
+# Bug-finding checks only (no style/readability/modernize). Run via tools/checks/tidy.sh.
+# Disabled (each measured on this tree, see tools/checks/tidy.sh run):
+#  clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling: flags every snprintf/memcpy/memset (C11 Annex K
+#     advice that clang-tidy-18 gives for FreeBSD libc too); ~1900 hits, zero information.
+#  cert-err33-c: unchecked return of printf/snprintf/memcpy-like calls; ~1200 hits, almost all intentional log calls.
+#  bugprone-easily-swappable-parameters: API shape, not a bug.
+#  bugprone-implicit-widening-of-multiplication-result: ~420 hits on int index math (p[4*i]); sizes are small on this target.
+#  bugprone-narrowing-conversions (+cert-flp34/exp..): float/int/size_t conversions are pervasive in the render/math code.
+#  bugprone-reserved-identifier, cert-dcl37-c, cert-dcl51-cpp: names required by the OpenOrbis/PS4 ABI (e.g. __stack_chk_*).
+#  cert-dcl16-c: 'l' vs 'L' literal suffix style.
+#  cert-msc24-c, cert-msc33-c: deprecated-function style alias of bugprone-unsafe-functions; keep the bugprone one only.
+#  bugprone-casting-through-void: opaque-pointer idiom for callbacks/hooks.
+#  bugprone-branch-clone: intentional parallel cases/tables; low bug yield.
+#  bugprone-assignment-in-if-condition: while/if((x = f())) idiom.
+#  bugprone-switch-missing-default-case: style-like on enums.
+#  bugprone-macro-parentheses: noisy on array/field-pasting macros (re-enable to audit).
+#  cert-err34-c: 58 of 64 hits are sscanf with a checked return; the 4 atoi/atoll sites (launcher/src/main.c:346,419,469,1767)
+#     are listed in the triage report instead.
+#  clang-analyzer-deadcode.DeadStores: 12 hits, all defensive resets / initialisers (zero bugs); re-enable to audit.
+#  bugprone-misplaced-widening-cast, bugprone-integer-division: every hit was an intended int index/row math (i / gw, (size_t)(i+1)).
+#  bugprone-suspicious-string-compare: flags the `if (strcmp(..)) skip` idiom; all 8 hits are intentional.
+#  bugprone-inc-dec-in-conditions: C++ evaluation-order rationale; in C the `a++ < 8 || a % 600 == 0` forms are sequenced.
+#  bugprone-multi-level-implicit-pointer-conversion: memmove on arrays of pointers, correct.
+#  bugprone-not-null-terminated-result: both hits verified (strncmp length checked, memcpy into a sized zip buffer).
+#  bugprone-suspicious-include: classic/source/evpack_rounds.c includes profile.c on purpose (macro-renamed unity include).
+#  bugprone-unsafe-functions: only hits were rewind() after a checked fseek/ftell; strcpy is still caught by clang-analyzer-security.
+#  cert-flp30-c: false hit on a double stepped in a loop whose induction variable is the int.
+#  bugprone-signed-char-misuse: only hit was vendored stb_truetype.h.
+Checks: >
+  -*,
+  clang-analyzer-core.*,
+  clang-analyzer-unix.*,
+  clang-analyzer-security.*,
+  clang-analyzer-deadcode.*,
+  bugprone-*,
+  cert-*,
+  misc-redundant-expression,
+  misc-misplaced-const,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -cert-err33-c,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-narrowing-conversions,
+  -cert-flp34-c,
+  -bugprone-reserved-identifier,
+  -cert-dcl37-c,
+  -cert-dcl51-cpp,
+  -cert-dcl16-c,
+  -cert-msc24-c,
+  -cert-msc33-c,
+  -bugprone-casting-through-void,
+  -bugprone-branch-clone,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-switch-missing-default-case,
+  -bugprone-macro-parentheses,
+  -cert-err34-c,
+  -clang-analyzer-deadcode.DeadStores,
+  -bugprone-misplaced-widening-cast,
+  -bugprone-integer-division,
+  -bugprone-suspicious-string-compare,
+  -bugprone-inc-dec-in-conditions,
+  -bugprone-multi-level-implicit-pointer-conversion,
+  -bugprone-not-null-terminated-result,
+  -bugprone-suspicious-include,
+  -bugprone-unsafe-functions,
+  -cert-flp30-c,
+  -bugprone-signed-char-misuse
+WarningsAsErrors: ''
+# own headers only; launcher/third_party (stb) is vendored and excluded
+HeaderFilterRegex: '.*/(plugin|classic|overlay)/.*|.*/launcher/src/[a-z_0-9]+\.h$'
+...

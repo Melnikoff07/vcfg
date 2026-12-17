@@ -29,6 +29,10 @@ HOOK_INIT(sceKernelAvailableDirectMemorySize);
 HOOK_INIT(sceKernelMapDirectMemory);
 HOOK_INIT(sceKernelMapNamedDirectMemory);
 
+#include "memprobe.h"   // read-only memory forensics, off unless /data/bb_probe/memprobe[_<TITLE>] exists
+#include "physhm_probe.h"   // physhm probe (stage A), off unless /data/bb_probe/physhm_probe lists the title
+#include "probe_guard.h"    // crashfix: fault-guarded reads of game memory (vcfg_probe_recover below)
+
 static int g_dbg_hooks;
 static int g_dm_hooks;
 static volatile int g_own_alloc;            // our own requests are logged by alloc_dm / alloc_mbufs themselves
@@ -37,6 +41,62 @@ static volatile uint32_t g_dbg_maps;
 static volatile uint32_t g_dbg_alloc_fail;  // the game's own refused requests (after valve/shaving): one input of the safe-mode check
 
 #define SHAVE_MAX 512
+// GAME OOM (field RCA 2026-12-06: CUSA31991, CUSA34254, CUSA39369, CUSA45894): the game grows a pool in 16 MB
+// DirectMemory chunks, ignores the 0x80020023 of the last one and writes into its unbacked reservation (SIGSEGV
+// code=2 in a prot=0 anon region). The last refusal returned to the game is stamped here; the crash handler calls
+// such a crash right after it the game's own out-of-memory. SELF-ADAPT keeps shave_mode 2 / reg_mode 2 only for an
+// ENOMEM-class crash: a GAME OOM, or a crash within GAME_OOM_KEEP2_WINDOW_US of a refusal that came after the first
+// flip (CUSA10237: SIGILL ud2 3.3 s after the last refused AllocDM at f:242). Any other shave-2 crash rolls back to
+// 0/0 (shave2_failed = 1), even with refusals earlier in the session.
+#define GAME_OOM_CRASH_WINDOW_US 50000ull       // crash within 50 ms of the refusal
+#define GAME_OOM_MIN_LEN         0x1000000u     // refused chunk of 16 MB or more
+#define GAME_OOM_KEEP2_WINDOW_US 10000000ull    // SELF-ADAPT keep-2: crash within 10 s of the refusal
+// OOMADAPT (default on; flag LOG_DIR/oom_adapt whose first line starts with "0" = off, read once in plugin_load):
+// Unity-style self-adapt for a game that runs out of DirectMemory. A SIGSEGV, SIGILL or SIGBUS within
+// OOM_ADAPT_WINDOW_US of a refused AllocDM of GAME_OOM_MIN_LEN or more, or after OOM_ADAPT_MIN_BIG_FAILS such refusals
+// this boot (g_oom_big_fail: size probes below 16 MB do not count; beta19 field: CUSA01967 / CUSA10211 / CUSA28561 crash
+// minutes after the last big refusal), writes the adapt ini so the next start runs shave_mode 0 (shave2_failed = 1).
+// The next such crash, already on that rollback, also turns FG off (adapt key oom_fg_off, framegen = 0, safe state 2)
+// until a start reaches INJECT_AFTER_FLIPS + 600 flips without a crash (oom_fg_off_expire, main.c). Off: the rules
+// below are unchanged.
+#define OOM_ADAPT_WINDOW_US 30000000ull         // crash within 30 s of the last big refusal
+#define OOM_ADAPT_MIN_BIG_FAILS 8u              // or any time after this many refused AllocDM of 16 MB+
+static volatile int g_oom_adapt_on __attribute__((unused)) = 0;
+static volatile uint32_t g_oom_big_fail __attribute__((unused)) = 0;      // refusals >= GAME_OOM_MIN_LEN returned to the game
+static volatile uint64_t g_oom_big_us __attribute__((unused)) = 0;          // sceKernelGetProcessTime() of the last refusal >= GAME_OOM_MIN_LEN
+static volatile uint64_t g_game_oom_us = 0;        // sceKernelGetProcessTime() of the last 0x80020023 to the game
+static volatile size_t g_game_oom_len = 0;         // the refused length
+static volatile uint32_t g_game_oom_flips = 0;     // max(g_flips, g_vo_submit_flips) at that refusal (0 = before the first flip)
+static int g_crash_game_oom = 0;                   // crash handler: this crash is a game OOM
+// The plugin's own module text (debug_hooks_install): a refused request whose caller lies outside it is the game's,
+// even while another thread holds g_own_alloc (CUSA31991 AC9370: alloc_fail=0, the failing call was not logged).
+static uintptr_t g_self_mod_s = 0, g_self_mod_e = 0;
+static uintptr_t g_self_data_s = 0, g_self_data_e = 0;   // the plugin's own data/bss (probe_guard only)
+// GAME OOM stamp for the crash handler (same clock as its 'us'): the last 0x80020023 returned to the game.
+// desc_probe: a descending-size probe (smaller than the last refused request of the same thread and range), refused on
+// purpose by the shave path or seen in the own_alloc branch (oom_own_desc_probe): stamped as above, but not an OOMADAPT
+// refusal (neither g_oom_big_us nor g_oom_big_fail). Nor is any refusal on a passive start (safe state 2, g_safe_never:
+// also the FG-off start right after OOMADAPT step 2): the plugin did not touch the game's memory there, so its probe
+// ladder must not turn FG off again on a later unrelated crash.
+static inline void game_oom_stamp(uint64_t len, int desc_probe)
+{
+    g_game_oom_len = len;
+    g_game_oom_flips = g_flips > g_vo_submit_flips ? g_flips : g_vo_submit_flips;
+    g_game_oom_us = sceKernelGetProcessTime();
+    if (len >= GAME_OOM_MIN_LEN && !desc_probe && !g_safe_never) {   // OOMADAPT
+        g_oom_big_us = g_game_oom_us;
+        __atomic_add_fetch(&g_oom_big_fail, 1u, __ATOMIC_RELAXED);
+    }
+}
+#ifndef MP_CALL
+#define MP_CALL(x) do { } while (0)   // memprobe.h not included (host replay harness)
+#endif
+#ifndef PH_CALL
+#define PH_CALL(x) do { } while (0)   // physhm_probe.h not included (host replay harness)
+#endif   // PH_CALL
+#ifndef LATE60_NOTE_GAME_ALLOC
+#define LATE60_NOTE_GAME_ALLOC() do { } while (0)   // host replay harnesses without late60 state
+#endif
 static volatile uint32_t g_dbg_releases __attribute__((unused));
 static volatile uint32_t g_dbg_batch_maps __attribute__((unused));
 static volatile uint32_t g_dbg_batch_fail __attribute__((unused));
@@ -53,15 +113,98 @@ static size_t g_syn_phys_cursor = 0;
 static long g_shave_phys = 0, g_shave_end = 0;
 static size_t g_shave_real_len = 0, g_shave_orig_len = 0;
 static int g_shave_type = 0, g_shave_tail_mapped = 0, g_mem_tight = 0;
+// Canvas boot reserve: in canvas mode (late_alloc) nothing is taken in plugin_load and the canvas takes one 1080p scanout
+// (8 MB, 2 MB aligned) + pool + control + base at frame 120 (0x1ff0000 bytes, CANVAS: direct= line). For a title listed in
+// cv_boot_reserve_title() the AvailableDirectMemorySize hook reports this much less to the game instead of 8 MB.
+// main.c checks the canvas need against it (_Static_assert next to canvas_live.h).
+#define CV_BOOT_RESERVE 0x2000000u
+static uint32_t g_cv_boot_reserve_n = 0;   // AvailableDirectMemorySize answers cut by CV_BOOT_RESERVE
+static uint32_t g_avail_reserve_n = 0;     // AvailableDirectMemorySize answers cut by the 8 MB reserve
+// scanout_share (main.c "scanout_share core"): 1 once plugin_load took the 8 MB display reserve of a canvas start
+// (g_pre_mem). The canvas boot reserve below then reports only the rest of the canvas budget.
+static int g_ss_held = 0;
+// 1 once the frame-120 check ran (safe_try_activate / safe mode given up): no canvas reserve after that.
+#define CV_RESERVE_OFF_FLAG 1
+static int g_cv_reserve_off __attribute__((unused)) = 0;
+// CUSA05571: its 2.36 classic start held 4 x 8 MB display buffers + work + base (0x21b0000) from plugin_load and the
+// game ran with no shave; the canvas start (8 MB reserve only) was marked tight and refused at frame 120 (CANVAS LOWMEM).
+static inline int cv_boot_reserve_title(void)
+{
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
+    return g_canvas_mode && VCFG_TITLE_IS(g_title_id, "CUSA05571");   // the release in every region
+}
+// CUSA13323 (exact id): classic from plugin_load on, as 2.36 (profile M2-R2-P3-T0-F30, arena shave 8 MB, one
+// generated-frame buffer). On its base PS4 trace frame 120 has 0x1d0000 free + the 8 MB late reserve, the canvas needs
+// 0x1ff0000: the canvas never fits there, and a canvas start skips the 2.36 queue / GV / shave14 setup. CUSA11456 (same
+// family) is not listed: its base PS4 trace leaves the canvas enough; when it is tight, frame 120 refuses CANVAS LOWMEM
+// (no generic classic fallback).
+// CUSA10249 (exact id): classic from plugin_load on, as 2.36 (trace-CUSA10249.prev.txt: early display buffer, audio_fix
+// Variant C, arena shave 0x600000, FG on). The canvas needs 0x1ff0000 at frame 120, its base PS4 trace leaves 0x800000:
+// a canvas start refuses CANVAS LOWMEM, also with the 2_10_10_10 scanout allowed (canvas_10bit); the rest of the
+// CUSA04529 family is not listed.
+static inline int __attribute__((unused)) cv_classic_title(void)   // used by plugin_load (main.c), not by the hooks
+{
+    return strcmp(g_title_id, "CUSA13323") == 0 || strcmp(g_title_id, "CUSA10249") == 0;
+}
+// Launcher engine pin ENGINE_CLASSIC (launcher/src/main.c): on a PS4 Pro the canvas never ran these titles (CUSA13801:
+// PRO RES 3200x1800, FG impossible), so a launcher FG PATH NEW is ignored there (fgp_pin_classic).
+static inline int __attribute__((unused)) cv_pro_classic_pin_title(void)
+{
+    return strcmp(g_title_id, "CUSA13801") == 0;
+}
+// Base PS4 classic default (fgp_base_classic): CUSA18723 family. Slim retest 2026-12-15 (#81): the canvas path starts
+// 25.1 MB short (CANVAS LOWMEM, FG off) without the .early memo, and when it runs the budget governor drops FG for
+// measuring windows (15 % repeated frames) and every 2nd frame shows a doubled outline. FG PATH CLASSIC on the same
+// console matched 2.36 in cadence and image.
+// Added for 2.37 from beta20 runs on base consoles, AUTO / NEW against CLASSIC:
+//   CUSA08519 family  6.0 % repeated frames against 0.0 % (Slim, one run each)
+//   CUSA17419 family  CANVAS LOWMEM and FG off on some cold starts; CLASSIC runs FG (Slim)
+//   CUSA16490         budget governor keeps FG off: 29.6 -> 33.0 fps against 28.4 -> 56.9 (same console)
+//   CUSA16596         budget governor keeps FG off: 30.2 -> 32.3 fps in 910 s; the tester has FG on 2.36
+// CUSA16596 is matched exactly, not its CUSA16734 family: a CUSA16734 start on 2.36 stalled at flip 281 (2026-12-17).
+static inline int __attribute__((unused)) cv_base_classic_title(void)   // used by plugin_load (main.c), not by the hooks
+{
+    return VCFG_TITLE_IS(g_title_id, "CUSA18723") || VCFG_TITLE_IS(g_title_id, "CUSA08519") ||
+           VCFG_TITLE_IS(g_title_id, "CUSA17419") || strcmp(g_title_id, "CUSA16490") == 0 ||
+           strcmp(g_title_id, "CUSA16596") == 0;
+}
+// crashfix stopgap: titles whose canvas path GPU-faults (CUSA06534: PS4 Pro, AUTO canvas try with netpool, the game
+// dies ~100 ms after the first generated frame without crash handler output; classic 2.36 ran 15 min). Under AUTO
+// these start classic 2.36 from plugin_load as if the canvas had refused; an explicit FG PATH (NEW / CLASSIC) wins.
+static inline int __attribute__((unused)) cv_denied_title(void)   // used by plugin_load (main.c), not by the hooks
+{
+    return strcmp(g_title_id, "CUSA06534") == 0;
+}
 static long g_shave_last_probe_s = -1, g_shave_last_probe_e = -1;
 static size_t g_shave_last_probe_len = 0;
 static int g_shave_last_probe_tid = -1;
+// OOMADAPT, own_alloc branch of the AllocDM hook (a game request refused while another thread holds g_own_alloc): the
+// shave path does not run there and does not update its record, so this branch keeps its own record of the last such
+// refusal. A request of the same thread and range smaller than either record is a descending-size probe (game_oom_stamp).
+// Cleared with the shave record when the game's request succeeds.
+static long g_oom_own_probe_s = -1, g_oom_own_probe_e = -1;
+static size_t g_oom_own_probe_len = 0;
+static int g_oom_own_probe_tid = -1;
+static inline int oom_own_desc_probe(int tid, long s, long e, size_t len)
+{
+    int desc = (tid == g_oom_own_probe_tid && s == g_oom_own_probe_s && e == g_oom_own_probe_e && g_oom_own_probe_len > len) ||
+               (tid == g_shave_last_probe_tid && s == g_shave_last_probe_s && e == g_shave_last_probe_e &&
+                g_shave_last_probe_len > len);
+    g_oom_own_probe_s = s;
+    g_oom_own_probe_e = e;
+    g_oom_own_probe_len = len;
+    g_oom_own_probe_tid = tid;
+    return desc;
+}
 
 // ---- Loading-Screen Memory Hibernation & GPU Drain state ----
 static volatile int g_mem_hibernating = 0;
 static volatile uint32_t g_hibernated_at_flip = 0;
 static size_t g_hibernated_work_sz = 0;
 static uint32_t g_hibernated_releases_base = 0;
+static int g_hib_cv_vain = 0;   // this hibernation already waited in vain for a canvas frame (hibernate_work_dm)
 static volatile uint32_t *g_done = NULL;
 static volatile uint32_t g_last_seq = 0;
 static volatile uint32_t g_gpu_drain_waits = 0;
@@ -85,7 +228,10 @@ static inline __attribute__((unused)) int cusa10249_audio_fix(void)
 
 static inline int is_cusa06782(void)
 {
-    return strcmp(g_title_id, "CUSA06782") == 0;
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
+    return VCFG_TITLE_IS(g_title_id, "CUSA06782");   // no other region in the table yet: the exact id
 }
 
 // ---- CUSA04529-family audio_fix (arena pre-shave, no flex-backed audio chunk; Variant C tail deferred on CUSA10249 only) ----
@@ -103,6 +249,7 @@ static inline int is_cusa06782(void)
 static size_t g_af_main_t0_len = 0;      // largest type 0 game arena allocated at boot
 static int g_af_t3_arenas = 0;           // >= 1 GB type 3 game arenas allocated at boot
 static size_t g_af_preshave_len = 0;     // game length of the last audio pre-shaved arena
+static volatile uint64_t g_af_preshave_us = 0;   // sceKernelGetProcessTime() of that pre-shave
 
 static inline __attribute__((unused)) int cusa04529_audio_title(void)
 {
@@ -247,12 +394,12 @@ static int g_crash_nmods = 0;
 
 static void crash_load_modules(void)
 {
-    OrbisKernelModule list[256];
+    static OrbisKernelModule list[256];
+    static OrbisKernelModuleInfo mi;
     size_t actual = 0;
     if (sceKernelGetModuleList(list, 256, &actual) != 0 || actual == 0) return;
     g_crash_nmods = 0;
     for (size_t i = 0; i < actual && i < 256; i++) {
-        OrbisKernelModuleInfo mi;
         memset(&mi, 0, sizeof(mi));
         mi.size = sizeof(mi);
         if (sceKernelGetModuleInfo(list[i], &mi) == 0) {
@@ -344,6 +491,7 @@ static void crash_write_both(int fd_crash, int fd_boot, const char *fmt, ...)
     if (fd_boot >= 0)  sceKernelWrite(fd_boot, buf, (size_t)n);
 }
 
+static int32_t dm_avail_query(long s, long e, size_t align, off_t *start_out, size_t *size_out);
 static size_t
 dm_avail_range(long s, long e, size_t align, off_t *start_out);
 static size_t total_shaved_bytes(void);
@@ -360,6 +508,11 @@ static int crash_addr_readable(uintptr_t addr, size_t len)
 
 static void crash_sig_handler(int sig, void *info, void *uctx)
 {
+    // crashfix: a SIGSEGV / SIGBUS inside an armed vcfg_probe_call guard on THIS thread (a plugin read of a game page
+    // that vanished after its VirtualQuery check) jumps back to the guard and never returns here: no report, the game
+    // lives. Any other fault (unguarded, another thread, si_addr in the NULL page or in the plugin's own module) falls
+    // through to the normal report below.
+    vcfg_probe_recover(sig, info, uctx);
     if (__atomic_exchange_n(&g_in_crash, 1, __ATOMIC_ACQ_REL) != 0) return;
     flush_map_run();
 
@@ -381,13 +534,23 @@ static void crash_sig_handler(int sig, void *info, void *uctx)
     char addr_sym[96] = "?";
     crash_resolve_addr(si_addr, addr_sym, sizeof(addr_sym));
 
+    char cid_up[17] = "unknown";   /* the VCFG ID as the launcher header shows it: upper-case hex */
+    if (g_vs.cid[0]) {
+        int k = 0;
+        for (; k < 16 && g_vs.cid[k]; k++) cid_up[k] = (g_vs.cid[k] >= 'a' && g_vs.cid[k] <= 'f') ? (char)(g_vs.cid[k] - 32) : g_vs.cid[k];
+        cid_up[k] = 0;
+    }
+
     crash_write_both(fd_c, fd_b,
         "\n=== CRASH %s (sig=%d code=%d) at %llu.%03llus | flips=%u vo_flips=%u in_submit=%d alloc_fail=%u shave=%d tight=%d | tid=%d '%s' ===\n"
+        "  BUILD: version=" VCFG_TRACE_VERSION " engine=classic\n"   /* a crash file outlives the version that wrote it */
+        "  console_id: %s\n"                                           /* the launcher's VCFG ID (lookup.py --cid) */
+        "  plugin_version: " VCFG_TRACE_VERSION "\n"                   /* the launcher's crash upload header reads it */
         "  FAULT_ADDR: si_addr=0x%016lx (%s)\n",
         sig_name_str(sig), sig, si_code,
         (unsigned long long)(us / 1000000ull), (unsigned long long)(us / 1000ull % 1000ull),
         g_flips, g_vo_submit_flips, vcfg_in_submit_get(), g_dbg_alloc_fail, g_shave_n, g_mem_tight, tid, tname,
-        (unsigned long)si_addr, addr_sym);
+        cid_up, (unsigned long)si_addr, addr_sym);
 
     {
         OrbisKernelVirtualQueryInfo vq_si;
@@ -499,6 +662,28 @@ static void crash_sig_handler(int sig, void *info, void *uctx)
     for (uint32_t i = rstart; i < rw; i++) {
         crash_write_both(fd_c, fd_b, "    %s\n", g_api_ring[i % API_RING_N]);
     }
+    // GAME OOM: SIGSEGV code=2 (SEGV_ACCERR) in a prot=0 anon reservation within GAME_OOM_CRASH_WINDOW_US after a
+    // 0x80020023 for a chunk of 16 MB or more returned to the game: the game wrote into the chunk it did not get
+    // (its own out-of-memory), not a shave fault.
+    g_crash_game_oom = 0;
+    {
+        uint64_t oom_us = g_game_oom_us;
+        size_t oom_len = g_game_oom_len;
+        if (sig == 11 && si_code == 2 && si_addr && oom_us && oom_len >= GAME_OOM_MIN_LEN && us >= oom_us &&
+            us - oom_us <= GAME_OOM_CRASH_WINDOW_US) {
+            OrbisKernelVirtualQueryInfo vq_oom;
+            memset(&vq_oom, 0, sizeof(vq_oom));
+            if (sceKernelVirtualQuery((const void *)si_addr, 0, &vq_oom, sizeof(vq_oom)) == 0 && vq_oom.unk04 == 0 &&
+                !vq_oom.isFlexibleMemory && !vq_oom.isDirectMemory && strncmp(vq_oom.name, "anon", 4) == 0) {
+                g_crash_game_oom = 1;
+                crash_write_both(fd_c, fd_b,
+                    "  GAME_OOM: last AllocDM fail at %llu.%03llus (len=0x%zx, %llu ms before the crash, alloc_fail=%u), "
+                    "fault in prot=0 '%s' -> the game's own out-of-memory; SELF-ADAPT does not roll the shave back\n",
+                    (unsigned long long)(oom_us / 1000000ull), (unsigned long long)(oom_us / 1000ull % 1000ull),
+                    oom_len, (unsigned long long)((us - oom_us) / 1000ull), g_dbg_alloc_fail, vq_oom.name);
+            }
+        }
+    }
     // Crash-driven self-adaptation: persist automatic workaround in adapt-<TITLE>.ini for the next start.
     // Never mutate adapt-<TITLE>.ini when the fault originated inside a third-party PRX plugin (e.g. game_patch.prx, OxagonLite_156.prx).
     char tp_mod[64] = "";
@@ -509,9 +694,109 @@ static void crash_sig_handler(int sig, void *info, void *uctx)
         crash_write_both(fd_c, fd_b,
             "  THIRD_PARTY_PRX_FAULT: module='%s' (external plugin crash; SELF-ADAPT skipped)\n", tp_mod);
     } else if (strncmp(g_title_id, "CUSA", 4) == 0) {
-        char apath[64], abuf[192];
+#ifdef PRODIAG_ENABLED
+        if (g_pro_try_active || (g_pro_cv_active && !g_pro_cv_cleared)) {   // PROTRY: a canvas try before it survived
+            char sp[96], sb[64];
+            snprintf(sp, sizeof(sp), LOG_DIR "/%s-%s.strike", g_pro_strike_kind, g_title_id);   // PROPATH: pro_try / pro_cls
+            int sn = snprintf(sb, sizeof(sb), "crash sig=%d flips=%u\n", sig, g_flips);
+            int fd_p = sceKernelOpen(sp, 0x601 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0666);
+            if (fd_p >= 0 && sn > 0) {
+                sceKernelWrite(fd_p, sb, (size_t)sn < sizeof(sb) ? (size_t)sn : sizeof(sb) - 1u);
+                sceKernelClose(fd_p);
+            }
+            crash_write_both(fd_c, fd_b,
+                "  PRODIAG watchdog: crash during pro_try (sig=%d flips=%u) -> wrote %s (disables pro_try for %s)\n",
+                sig, g_flips, sp, g_title_id);
+        }
+#endif
+        char apath[64], abuf[384];
         snprintf(apath, sizeof(apath), LOG_DIR "/adapt-%s.ini", g_title_id);
-        if (vcfg_in_family(g_title_id, "CUSA11456") &&
+        // The field signature only (CUSA07820 base PS4, 10 crashes: SIGBUS in game code ~40 ms after this boot's audio_fix
+        // pre-shave, alloc_fail=0, flips=0) latches audio_fix_off = 1; adapt_audio_fix_latch (main.c) then boots without
+        // the default audio_fix. CUSA10249 is excluded: its audio_fix also drives the boot budget (cusa10249_audio_fix).
+        // Only a SIGBUS within 2 s of the pre-shave, before FG injection, with no refused game allocation this boot
+        // (g_dbg_alloc_fail: an out-of-memory crash, not the pre-shave's) and no game OOM counts: other early crashes
+        // must not silence base-PS4 audio for good.
+        int af_off_new = sig == 10 /*SIGBUS*/ && g_af_preshave_len && g_af_preshave_us && us >= g_af_preshave_us &&
+                         us - g_af_preshave_us <= 2000000ull && !g_adapt_audio_fix_off && strcmp(g_title_id, "CUSA10249") != 0 &&
+                         vcfg_in_family(g_title_id, "CUSA04529") &&
+                         g_flips < INJECT_AFTER_FLIPS && g_vo_submit_flips < INJECT_AFTER_FLIPS && !g_crash_game_oom &&
+                         g_dbg_alloc_fail == 0u;
+        if (af_off_new) g_adapt_audio_fix_off = 1;
+        // every O_TRUNC writer below keeps audio_fix_off, oom_adapt (an OOMADAPT rollback ran) and oom_fg_off /
+        // oom_safe_prev (the 2nd OOMADAPT crash turned FG off; oom_fg_off_expire in main.c has not cleared it yet).
+        // oom_adapt as save_adapt_ini (main.c) keeps it: not after a healthy session (600 flips past injection), which
+        // dropped it from the file; g_adapt_oom_adapt stays set for this boot and is no longer cleared by a reload.
+        int oom_keep = g_adapt_oom_adapt && g_flips < INJECT_AFTER_FLIPS + 600 &&
+                       g_vo_submit_flips < INJECT_AFTER_FLIPS + 600;
+        char afbuf[96], fgoff[40] = "";
+        if (g_adapt_oom_fg_off) snprintf(fgoff, sizeof(fgoff), ADAPT_OOM_FG_OFF_KEYS, g_adapt_oom_safe_prev);
+        snprintf(afbuf, sizeof(afbuf), "%s%s%s", g_adapt_audio_fix_off ? "audio_fix_off = 1\n" : "",
+                 oom_keep ? "oom_adapt = 1\n" : "", fgoff);
+        const char *afoff = afbuf;
+        int adapt_written = 0;
+        uint64_t big_us = g_oom_big_us;
+        int oom_win = big_us && us >= big_us && us - big_us <= OOM_ADAPT_WINDOW_US;
+        if (g_oom_adapt_on && (sig == 11 || sig == 4 || sig == 10) && (oom_win || g_oom_big_fail >= OOM_ADAPT_MIN_BIG_FAILS) &&
+            !vcfg_in_family(g_title_id, "CUSA11456") && !VCFG_TITLE_IS(g_title_id, "CUSA06782") &&
+            !VCFG_TITLE_IS(g_title_id, "CUSA10237") && !(g_cfg.shave_mode < 2 && !g_adapt_shave2_failed)) {
+            // OOMADAPT: the CUSA11456 family never runs shave 0 and CUSA06782 maps shave2_failed back to 2: both keep
+            // their own rules. CUSA10237 keeps the ENOMEM keep-2 rule below (a rollback to 0 re-adds the 32 MB g_pre_mem:
+            // the 2->0->2 oscillation). A start below shave 2 that never failed on 2 takes the base 0->2 step below
+            // first (OOMADAPT would leave it on 0 and turn FG off on the next crash). A crash already on the shave-0
+            // rollback is the second one: FG off as well, under its own key oom_fg_off (not early_crashes, which never
+            // expires on an FG-off start): oom_fg_off_expire (main.c) clears it and puts the safe state back to
+            // oom_safe_prev once a start reaches INJECT_AFTER_FLIPS + 600 flips without a crash.
+            // second = an earlier OOMADAPT rollback ran (oom_adapt key): shave2_failed alone also comes from a non-OOM rollback
+            int second = g_adapt_oom_adapt > 0;
+            int ec = g_adapt_early_crashes;   // the loaded count, kept as is (framegen = 0 at >= 2, as save_adapt_ini)
+            g_adapt_shave2_failed = 1;
+            g_adapt_oom_adapt = 1;
+            if (second) {
+                // already FG off: keep the first one. g_safe_st_boot: after oom_fg_off_expire, the state it put back
+                if (!g_adapt_oom_fg_off) g_adapt_oom_safe_prev = __atomic_load_n(&g_safe_st_boot, __ATOMIC_ACQUIRE);
+                g_adapt_oom_fg_off = 1;
+                snprintf(fgoff, sizeof(fgoff), ADAPT_OOM_FG_OFF_KEYS, g_adapt_oom_safe_prev);
+            }
+            int fg_off = adapt_fg_forced_off();   // ec is the loaded g_adapt_early_crashes
+            snprintf(afbuf, sizeof(afbuf), "%s%s%s", g_adapt_audio_fix_off ? "audio_fix_off = 1\n" : "", "oom_adapt = 1\n", fgoff);
+            int keep_2buf = (g_cfg.present_copy != 2 && (g_cfg.two_buffer > 0 || g_ngame == 2)) ? 1 : 0;
+            int keep_vout = (g_cfg.vout_path > 0) ? 1 : 0;
+            char ecbuf[40] = "";
+            if (ec > 0)
+                snprintf(ecbuf, sizeof(ecbuf), "early_crashes = %d\n", ec);
+            if (fg_off)
+                snprintf(ecbuf + strlen(ecbuf), sizeof(ecbuf) - strlen(ecbuf), "framegen = 0\n");
+            int an = snprintf(abuf, sizeof(abuf),
+                              "; auto-generated on game OOM crash (oom_adapt)\nadapt_ver = 234\nshave2_failed = 1\n%s%s"
+                              "shave_mode = 0\nreg_mode = 0\npace_order = %d\n%s%s",
+                              ecbuf, afoff, g_cfg.pace_order, keep_2buf ? "two_buffer = 1\n" : "",
+                              keep_vout ? "vout_path = 1\n" : "");
+            if (g_cfg.gv_conv >= 0 && an > 0 && an < (int)sizeof(abuf))
+                an += snprintf(abuf + an, sizeof(abuf) - (size_t)an, "gv_conv = %d\n", g_cfg.gv_conv);
+            if (an >= (int)sizeof(abuf)) an = (int)sizeof(abuf) - 1;   // snprintf returns the untruncated length
+            int fd_a = sceKernelOpen(apath, 0x601 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0666);
+            if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); adapt_written = 1; }
+            if (fg_off) {
+                char bmarker[64], spath[64];
+                snprintf(bmarker, sizeof(bmarker), LOG_DIR "/safe-%s.boot", g_title_id);
+                sceKernelUnlink(bmarker);
+                snprintf(spath, sizeof(spath), LOG_DIR "/safe-%s.state", g_title_id);
+                int fd_s = sceKernelOpen(spath, 0x601 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0666);
+                if (fd_s >= 0) { sceKernelWrite(fd_s, "2\n", 2); sceKernelClose(fd_s); }
+            }
+            char why[64];
+            if (oom_win)
+                snprintf(why, sizeof(why), "%llu ms after a refused AllocDM of 16 MB+", (unsigned long long)((us - big_us) / 1000ull));
+            else
+                snprintf(why, sizeof(why), "after %u refused AllocDM of 16 MB+", (unsigned)g_oom_big_fail);
+            crash_write_both(fd_c, fd_b,
+                "  SELF-ADAPT: oom_adapt: %s %s (last refusal len=0x%zx, flips=%u alloc_fail=%u big=%u) "
+                "-> shave_mode=0 (shave2_failed=1)%s in %s for next start\n",
+                sig_name_str(sig), why, (size_t)g_game_oom_len, g_flips, g_dbg_alloc_fail, (unsigned)g_oom_big_fail,
+                g_adapt_oom_fg_off ? " framegen=0 until a start without a crash (oom_fg_off, 2nd OOM crash)"
+                                   : (ec >= 2) ? " framegen=0 (early_crashes)" : "", apath);
+        } else if (vcfg_in_family(g_title_id, "CUSA11456") &&
             ((g_flips < INJECT_AFTER_FLIPS + 600 && g_vo_submit_flips < INJECT_AFTER_FLIPS + 600) || g_dbg_alloc_fail > 0)) {
             // CUSA13323 / CUSA11456 always crash at f:0 under shave_mode=0 (early 32 MB g_pre_mem starves BatchMap arenas).
             // Never roll back to shave_mode=0; after 2 consecutive early crashes, disable FG (native mode) to avoid a loop.
@@ -519,13 +804,13 @@ static void crash_sig_handler(int sig, void *info, void *uctx)
             g_adapt_early_crashes = ec;
             int keep_vout = (g_cfg.vout_path > 0) ? 1 : 0;
             int an = snprintf(abuf, sizeof(abuf),
-                              "; auto-generated on early crash\nadapt_ver = 234\nearly_crashes = %d\n%sshave_mode = 2\nreg_mode = 2\npace_order = 3\n%s",
-                              ec, (ec >= 2) ? "framegen = 0\n" : "",
+                              "; auto-generated on early crash\nadapt_ver = 234\nearly_crashes = %d\n%s%sshave_mode = 2\nreg_mode = 2\npace_order = 3\n%s",
+                              ec, (ec >= 2) ? "framegen = 0\n" : "", afoff,
                               keep_vout ? "vout_path = 1\n" : "");
             if (g_cfg.gv_conv >= 0 && an > 0 && an < (int)sizeof(abuf))
                 an += snprintf(abuf + an, sizeof(abuf) - (size_t)an, "gv_conv = %d\n", g_cfg.gv_conv);
             int fd_a = sceKernelOpen(apath, 0x601 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0666);
-            if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); }
+            if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); adapt_written = 1; }
             char bmarker[64];
             snprintf(bmarker, sizeof(bmarker), LOG_DIR "/safe-%s.boot", g_title_id);
             sceKernelUnlink(bmarker);
@@ -546,10 +831,35 @@ static void crash_sig_handler(int sig, void *info, void *uctx)
             int next_shave = g_cfg.shave_mode;
             int next_reg = g_cfg.reg_mode;
             int rollback_shave2 = 0;
-            if (strcmp(g_title_id, "CUSA06782") == 0) {
+            int enomem_keep2 = 0;   // shave-2 start failed on ENOMEM: keep 2/2, count it, FG off after 2 in a row
+            int enomem_early = 0;   // that ENOMEM crash came before frame INJECT_AFTER_FLIPS + 600 (a failed start)
+            int ec = g_adapt_early_crashes;
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
+            if (VCFG_TITLE_IS(g_title_id, "CUSA06782")) {
                 if (g_cfg.shave_mode <= 0) next_shave = 2;
                 if (g_cfg.reg_mode <= 0)   next_reg = 2;
                 g_adapt_shave2_failed = 0;
+            } else if (g_cfg.shave_mode == 2 && g_dbg_alloc_fail > 0 &&
+                       (g_crash_game_oom || (g_game_oom_us && us >= g_game_oom_us &&
+                                             us - g_game_oom_us <= GAME_OOM_KEEP2_WINDOW_US && g_game_oom_flips > 0))) {
+                // ENOMEM under shave_mode=2: a rollback to 0 re-adds the early 32 MB g_pre_mem and makes the pressure
+                // worse (CUSA10237: 2->0->2 oscillation, 7 crashes in a row). Keep 2/2; after 2 consecutive failed
+                // starts write framegen = 0 (same rule as early_crashes >= 2 above). A late ENOMEM crash (a healthy
+                // session) is not a failed start: early_crashes stays as loaded (no increment, no reset), no new framegen = 0.
+                // GAME OOM (g_crash_game_oom: the game ran out of DirectMemory on its own, field RCA 2026-12-06) is
+                // ENOMEM-class: the refused AllocDM it follows is counted in g_dbg_alloc_fail, so it takes this rule too.
+                // ENOMEM-class only: a GAME OOM, or a crash within GAME_OOM_KEEP2_WINDOW_US of a refusal stamped after
+                // the first flip (CUSA10237 20261206_123802: SIGILL 3.3 s after the refused AllocDM at f:242). A refusal
+                // long before the crash, or during boot before any flip, is no ENOMEM evidence: the base rollback below.
+                enomem_early = g_flips < INJECT_AFTER_FLIPS + 600 && g_vo_submit_flips < INJECT_AFTER_FLIPS + 600;
+                if (enomem_early) {
+                    ec = g_adapt_early_crashes + 1;
+                    g_adapt_early_crashes = ec;
+                }
+                enomem_keep2 = 1;
+                next_reg = 2;
             } else if (g_cfg.shave_mode == 2) {
                 next_shave = 0;
                 next_reg = 0;
@@ -559,53 +869,107 @@ static void crash_sig_handler(int sig, void *info, void *uctx)
                 next_shave = 2;
                 next_reg = 2;
             }
-            if (next_shave != g_cfg.shave_mode || next_reg != g_cfg.reg_mode || rollback_shave2) {
+            if (next_shave != g_cfg.shave_mode || next_reg != g_cfg.reg_mode || rollback_shave2 || enomem_keep2) {
                 int keep_2buf = (g_cfg.present_copy != 2 && (g_cfg.two_buffer > 0 || g_ngame == 2)) ? 1 : 0;
                 int keep_vout = (g_cfg.vout_path > 0) ? 1 : 0;
+                char ecbuf[40] = "";
+                // as save_adapt_ini (main.c) writes them: O_TRUNC below would drop the loaded counter / framegen = 0
+                if (ec > 0)
+                    snprintf(ecbuf, sizeof(ecbuf), "early_crashes = %d\n%s", ec, (ec >= 2) ? "framegen = 0\n" : "");
                 int an = snprintf(abuf, sizeof(abuf),
-                                  "; auto-generated on boot/alloc crash\nadapt_ver = 234\n%sshave_mode = %d\nreg_mode = %d\npace_order = %d\n%s%s",
-                                  rollback_shave2 ? "shave2_failed = 1\n" : "",
+                                  "; auto-generated on boot/alloc crash\nadapt_ver = 234\n%s%s%sshave_mode = %d\nreg_mode = %d\npace_order = %d\n%s%s",
+                                  rollback_shave2 ? "shave2_failed = 1\n" : "", ecbuf, afoff,
                                   next_shave, next_reg, g_cfg.pace_order,
                                   keep_2buf ? "two_buffer = 1\n" : "",
                                   keep_vout ? "vout_path = 1\n" : "");
                 if (g_cfg.gv_conv >= 0 && an > 0 && an < (int)sizeof(abuf))
                     an += snprintf(abuf + an, sizeof(abuf) - (size_t)an, "gv_conv = %d\n", g_cfg.gv_conv);
+                if (an >= (int)sizeof(abuf)) an = (int)sizeof(abuf) - 1;   // snprintf returns the untruncated length
                 int fd_a = sceKernelOpen(apath, 0x601 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0666);
-                if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); }
+                if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); adapt_written = 1; }
                 if (!rollback_shave2) {
                     char bmarker[64];
                     snprintf(bmarker, sizeof(bmarker), LOG_DIR "/safe-%s.boot", g_title_id);
                     sceKernelUnlink(bmarker);
                 }
+                const char *note = "";
+                if (rollback_shave2)
+                    note = " (rollback shave2_failed=1)";
+                else if (enomem_keep2 && !enomem_early)
+                    note = " (late ENOMEM: kept shave2, early_crashes unchanged)";
+                else if (enomem_keep2 && ec >= 2)
+                    note = " (ENOMEM: kept shave2, framegen=0 after 2 failed starts)";
+                else if (enomem_keep2)
+                    note = " (ENOMEM: kept shave2, no rollback)";
                 crash_write_both(fd_c, fd_b,
-                    "  SELF-ADAPT: crash (flips=%u alloc_fail=%u) -> wrote shave_mode=%d reg_mode=%d%s to %s for next start\n",
-                    g_flips, g_dbg_alloc_fail, next_shave, next_reg,
-                    rollback_shave2 ? " (rollback shave2_failed=1)" : "", apath);
+                    "  SELF-ADAPT: %scrash (flips=%u alloc_fail=%u) -> wrote shave_mode=%d reg_mode=%d%s to %s for next start\n",
+                    (enomem_keep2 && g_crash_game_oom) ? "game OOM " : "", g_flips, g_dbg_alloc_fail, next_shave, next_reg,
+                    note, apath);
             }
         } else if ((g_flips >= INJECT_AFTER_FLIPS && g_flips < INJECT_AFTER_FLIPS + 600) ||
                    (g_vo_submit_flips >= INJECT_AFTER_FLIPS && g_vo_submit_flips < INJECT_AFTER_FLIPS + 600)) {
             int next_pace = (g_cfg.pace_order == 2) ? 3 : (g_last_pace_pre ? 2 : 1);
             int keep_2buf = (g_cfg.present_copy != 2 && (g_cfg.two_buffer > 0 || g_ngame == 2)) ? 1 : 0;
             int keep_vout = (g_cfg.vout_path > 0) ? 1 : 0;
+            int pec = g_adapt_early_crashes;   // kept as save_adapt_ini (main.c) writes it: O_TRUNC would drop it
+            char pecbuf[40] = "";
+            if (pec > 0)
+                snprintf(pecbuf, sizeof(pecbuf), "early_crashes = %d\n%s", pec, (pec >= 2) ? "framegen = 0\n" : "");
             int an = snprintf(abuf, sizeof(abuf),
-                              "; auto-generated on early FG crash (flips=%u)\nadapt_ver = 234\n%sshave_mode = %d\nreg_mode = %d\npace_order = %d\n%s%s",
-                              g_flips, g_adapt_shave2_failed ? "shave2_failed = 1\n" : "",
+                              "; auto-generated on early FG crash (flips=%u)\nadapt_ver = 234\n%s%s%sshave_mode = %d\nreg_mode = %d\npace_order = %d\n%s%s",
+                              g_flips, g_adapt_shave2_failed ? "shave2_failed = 1\n" : "", pecbuf, afoff,
                               g_cfg.shave_mode, g_cfg.reg_mode, next_pace,
                               keep_2buf ? "two_buffer = 1\n" : "",
                               keep_vout ? "vout_path = 1\n" : "");
             if (g_cfg.gv_conv >= 0 && an > 0 && an < (int)sizeof(abuf))
                 an += snprintf(abuf + an, sizeof(abuf) - (size_t)an, "gv_conv = %d\n", g_cfg.gv_conv);
+            if (an >= (int)sizeof(abuf)) an = (int)sizeof(abuf) - 1;   // snprintf returns the untruncated length
             int fd_a = sceKernelOpen(apath, 0x601 /*O_WRONLY|O_CREAT|O_TRUNC*/, 0666);
-            if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); }
+            if (fd_a >= 0 && an > 0) { sceKernelWrite(fd_a, abuf, (size_t)an); sceKernelClose(fd_a); adapt_written = 1; }
             crash_write_both(fd_c, fd_b,
                 "  SELF-ADAPT: crash during early FG (flips=%u, pace_pre=%d) -> wrote pace_order=%d to %s for next start\n",
                 g_flips, g_last_pace_pre, next_pace, apath);
+        }
+        if (af_off_new) {
+            if (!adapt_written) {   // no rule above rewrote the file: append, the keys already in it stay
+                static const char k_af_off[] = "\naudio_fix_off = 1\n";   // leading \n: the file may lack a final newline
+                int fd_a = sceKernelOpen(apath, 0x209 /*O_WRONLY|O_CREAT|O_APPEND*/, 0666);
+                if (fd_a >= 0) { sceKernelWrite(fd_a, k_af_off, sizeof(k_af_off) - 1u); sceKernelClose(fd_a); }
+            }
+            crash_write_both(fd_c, fd_b,
+                "  SELF-ADAPT: early crash after the audio_fix pre-shave (flips=%u alloc_fail=%u) -> audio_fix_off = 1 in %s for next start\n",
+                g_flips, g_dbg_alloc_fail, apath);
         }
     }
     crash_write_both(fd_c, fd_b, "=== END CRASH REPORT ===\n");
 
     if (fd_c >= 0) sceKernelClose(fd_c);
     if (fd_b >= 0) sceKernelClose(fd_b);
+    vcfg_trace_crash_flush();   // the ring lines the IO thread has not written yet (raw syscalls, bounded lock tries)
+    {   // session summary, end "crash", after the trace flush (the report and trace come first): integer snprintf into
+        // static buffers and raw kernel I/O only, as this report above
+        VcfgSession *ss = &g_vs_s_crash;
+        vs_init(ss);
+        ses_collect(ss, us);
+        ss->sig = sig;
+        ss->code = si_code;
+        vs_str(ss->thread, sizeof(ss->thread), tname);
+        char rs[96];
+        uintptr_t rip = uctx ? (uintptr_t)((const uint64_t *)uctx)[28] : 0;
+        if (rip && crash_resolve_addr(rip, rs, sizeof(rs))) {   // "module+0xoff" (module[seg1]+0x.. kept as the module)
+            char *plus = strstr(rs, "+0x");
+            if (plus) {
+                *plus = 0;
+                char *sp = strchr(plus + 1, ' ');
+                if (sp) *sp = 0;
+                vs_str(ss->module, sizeof(ss->module), rs);
+                vs_str(ss->off, sizeof(ss->off), plus + 1);
+            }
+        }
+        if (us >= g_vs.t0_us) ss->t_crash = (int)((us - g_vs.t0_us) / 1000000ull);
+        ss->game_oom = g_crash_game_oom != 0;
+        vs_crash(ss, us);
+    }
 
     OrbisSigaction dsa;
     memset(&dsa, 0, sizeof(dsa));
@@ -626,6 +990,22 @@ static void crash_handlers_install(void)
     }
 }
 
+// crashfix: the probe guard (probe_guard.h) recovers only through crash_sig_handler. IO thread, about every 5 s while
+// the crash handlers are on (g_dbg_hooks): one query of the SIGSEGV action; a handler that is not ours (the game or
+// another plugin replaced it) is logged once. Nothing is reinstalled or chained.
+static void crash_handler_watch(uint64_t now_us)
+{
+    static uint64_t t_next;
+    static int logged;
+    if (logged || !g_dbg_hooks || now_us < t_next) return;
+    t_next = now_us + 5000000ull;
+    OrbisSigaction cur;
+    memset(&cur, 0, sizeof(cur));
+    if (sigaction(11 /*SIGSEGV*/, NULL, &cur) != 0 || cur.sa_handler == crash_sig_handler) return;
+    logged = 1;
+    lg("probe guard off: SIGSEGV handler replaced (now %p)\n", (void *)cur.sa_handler);
+}
+
 static int debug_log_on(void)               // raw kernel calls: stdio inside plugin_load faults
 {
     int fd = sceKernelOpen(LOG_DIR "/debug_log", 0 /*O_RDONLY*/, 0);
@@ -634,10 +1014,16 @@ static int debug_log_on(void)               // raw kernel calls: stdio inside pl
     return 1;
 }
 
-static size_t dm_avail_range(long s, long e, size_t align, off_t *start_out)
+// The host test harnesses (test_lowmem_valve, test_real_traces, ...) extract from this line on: keep it the first
+// line of the dm_avail_query / dm_avail_range block.
+static size_t dm_avail_range(long s, long e, size_t align, off_t *start_out);
+
+// sceKernelAvailableDirectMemorySize over [s, e): its return code (0 = ok, 0x8002000c ENOMEM = no free range of this
+// alignment, anything else = the query failed). *size_out is 0 and *start_out 0 unless it returned 0.
+static int32_t dm_avail_query(long s, long e, size_t align, off_t *start_out, size_t *size_out)
 {
     off_t start = 0; size_t size = 0;
-    int r;
+    int32_t r;
     if (g_dm_hooks) {
         r = HOOK_CONTINUE(sceKernelAvailableDirectMemorySize,
                           int32_t (*)(off_t, off_t, size_t, off_t *, size_t *),
@@ -647,7 +1033,16 @@ static size_t dm_avail_range(long s, long e, size_t align, off_t *start_out)
             (off_t)s, (off_t)e, align, &start, &size);
     }
     if (start_out) *start_out = r == 0 ? start : 0;
-    return r == 0 ? size : 0;
+    if (size_out) *size_out = r == 0 ? size : 0;
+    return r;
+}
+
+// As dm_avail_query, 0 bytes on any error (a failed query and "no memory" look the same: logs and estimates only).
+static size_t dm_avail_range(long s, long e, size_t align, off_t *start_out)
+{
+    size_t size = 0;
+    dm_avail_query(s, e, align, start_out, &size);
+    return size;
 }
 
 static void a10249_log_budget(const char *tag)
@@ -714,8 +1109,24 @@ static int hibernate_work_dm(long s, long e, size_t eff_align)
     g_hibernated_work_sz = g_pre_work_sz ? g_pre_work_sz : WORK_SZ_8;
     valve_hibernate_and_drain_gpu();
     __atomic_add_fetch(&g_mem_hibernate_count, 1u, __ATOMIC_ACQ_REL);
+    // Canvas (review item 8): release_early_work frees nothing while the canvas frame is still on the GPU (it reads
+    // and writes the pool). Wait up to 100 ms more for it, once per hibernation (a frame that never finishes, e.g.
+    // after a submit failure, must not stall every allocation of the game). The wait runs before g_own_alloc++:
+    // while that counter is raised the allocation hooks of the game's other threads skip the valve and the shave.
+    for (int i = 0; i < 200 && !g_hib_cv_vain && canvas_release_blocked(); i++) {
+        __atomic_add_fetch(&g_gpu_drain_waits, 1u, __ATOMIC_RELAXED);
+        sceKernelUsleep(500);
+    }
     g_own_alloc++;
     release_early_work();
+    if (g_pre_work) {   // nothing was given back: say so, the caller does not retry the game's allocation with it
+        g_hib_cv_vain = 1;
+        g_own_alloc--;
+        STAGE("memory valve (step 2 hibernation): work memory NOT released at flip %u (canvas frame still on the GPU, "
+              "waits=%u): FG paused, the memory stays ours", g_hibernated_at_flip, g_gpu_drain_waits);
+        return 0;
+    }
+    g_hib_cv_vain = 0;
     if (g_gpu_state == 0 && !g_gpu && !g_mon && g_pre_gpu && g_pre_gpu_phys >= 0 &&
         (g_pre_gpu_phys & ~0x1FFFFFL) == work_2mb_page && eff_align >= 0x200000u) {
         release_early_gpu();
@@ -723,6 +1134,32 @@ static int hibernate_work_dm(long s, long e, size_t eff_align)
     g_own_alloc--;
     STAGE("memory valve (step 2 hibernation): drained GPU (waits=%u) and released g_work_phys at flip %u",
           g_gpu_drain_waits, g_hibernated_at_flip);
+    return 1;
+}
+
+// The work block safe_try_activate took from FlexibleMemory after the memory valve (g_valve_flex_work 1) goes back to a
+// game FlexibleMemory tail that does not fit otherwise: FG pauses like in hibernate_work_dm, and
+// try_recover_hibernated_work_at brings it back from DirectMemory only (state 2). Returns 1 when it was released.
+static int hibernate_flex_work(void)
+{
+    if (g_valve_flex_work != 1 || !g_pre_work || g_pre_work_phys >= 0) return 0;
+    g_hibernated_work_sz = g_pre_work_sz ? g_pre_work_sz : WORK_SZ_8;
+    valve_hibernate_and_drain_gpu();
+    __atomic_add_fetch(&g_mem_hibernate_count, 1u, __ATOMIC_ACQ_REL);
+    // 2 before the release: release_early_work clears 1 once the block is gone, and the flag must not read 0 (the
+    // overlay or recovery taking FlexibleMemory) while the block goes to the game (third Fable review).
+    g_valve_flex_work = 2;
+    g_own_alloc++;
+    release_early_work();
+    g_own_alloc--;
+    if (g_pre_work) {   // the GPU still reads it: FG stays paused, recovery hands it back after 180 flips
+        g_valve_flex_work = 1;
+        STAGE("memory valve: FlexibleMemory work block NOT released for the game tail at flip %u (waits=%u)",
+              g_hibernated_at_flip, g_gpu_drain_waits);
+        return 0;
+    }
+    STAGE("memory valve: FlexibleMemory work block released for the game tail at flip %u (waits=%u), FG paused",
+          g_hibernated_at_flip, g_gpu_drain_waits);
     return 1;
 }
 
@@ -909,6 +1346,11 @@ static int relocate_early_mem_outside(long avoid_s, long avoid_e)
     return 0;
 }
 
+// avail_need (main.c avail_need_bytes, flag /data/bb_probe/avail_need): what the generic late branch of the
+// AvailableDirectMemorySize hook below keeps from the game, sized to the canvas rung that will be tried (netpool: scanout
+// + control + base with the activation margin). NULL or 0: the flat 8 MB (1 mid buffer), as before.
+static size_t (*g_avail_need_fn)(void);
+
 // In shave_mode=2 (LATE ALLOC), plugin_load skipped early DirectMemory allocations. Right when the game's allocations
 // are about to consume the final 8 MB of DirectMemory, claim 8 MB at the top of the remaining free range so our
 // 1 mid display buffer is preserved and Arena Shaving can back the game's final 8 MB tail with FlexibleMemory.
@@ -947,26 +1389,78 @@ int32_t sceKernelAvailableDirectMemorySize_hook(off_t s, off_t e, size_t align, 
     int32_t r = HOOK_CONTINUE(sceKernelAvailableDirectMemorySize,
                               int32_t (*)(off_t, off_t, size_t, off_t *, size_t *),
                               s, e, align, startOut, sizeOut);
+    if (!g_own_alloc)
+        MP_CALL(mp_on_avail(r, s, e, align, startOut ? *startOut : 0, sizeOut ? *sizeOut : 0, __builtin_return_address(0)));
     if (!g_own_alloc && !g_safe_never && !g_fg_off && r == 0 && sizeOut &&
         g_gpu_state == 0 && g_mbuf_state <= 0) {
-        // If g_pre_mem is not yet held (e.g. shave_mode=2 LATE ALLOC) and the game queries the remaining pool,
-        // reserve 8 MB (0x800000) in the reported size when < 8 MB is free outside [s, e) so the game leaves 8 MB for 1 mid buffer.
-        if (!g_pre_mem && g_cfg.shave_mode != 1 && g_cfg.shave_mode != 3 && *sizeOut >= 0x1000000u) {
+        // Canvas boot reserve (cv_boot_reserve_title): the canvas takes all of its memory at frame 120, so the game is told
+        // about the whole canvas budget. Reported, not held, and not "tight": a real shortage later (arena shave) still
+        // marks it and frame 120 refuses as before.
+        // Only while the canvas activation is pending (g_cv_reserve_off: frame-120 check done) and, like the 8 MB branch
+        // (>= 16 MB), only on an answer >= CV_BOOT_RESERVE + 16 MB: a smaller or fragmented range is answered unchanged
+        // and frame 120 decides.
+        if ((!g_pre_mem || g_ss_held) && g_cfg.shave_mode != 1 && g_cfg.shave_mode != 3 && cv_boot_reserve_title()) {
+            if (g_cv_reserve_off || *sizeOut < CV_BOOT_RESERVE + 0x1000000u) return r;
             size_t dm_sz = sceKernelGetDirectMemorySize();
             size_t out_lo = (s > 0) ? dm_avail_range(0, (long)s, 0x200000u, NULL) : 0;
             size_t out_hi = ((size_t)e < dm_sz) ? dm_avail_range((long)e, (long)dm_sz, 0x200000u, NULL) : 0;
-            if (out_lo + out_hi < 0x800000u) {
-                size_t keep = (align > 0x800000u) ? align : 0x800000u;
+            if (out_lo + out_hi < CV_BOOT_RESERVE) {
+                // scanout_share: the scanout part of the budget is already held (g_pre_mem), only the rest is reported
+                size_t keep = CV_BOOT_RESERVE - ((g_ss_held && g_pre_mem) ? g_pre_size : 0u);
+                if (align > 0x4000u && !(align & (align - 1u))) keep = (keep + align - 1u) & ~(align - 1u);
+                size_t was = *sizeOut;
+                *sizeOut = was > keep ? was - keep : 0;
+                g_cv_boot_reserve_n++;
+                STAGE("AvailableDirectMemorySize canvas reserve: reported 0x%zx of 0x%zx (reserved 0x%zx for the canvas in range 0x%lx..0x%lx)",
+                      *sizeOut, was, keep, (long)s, (long)e);
+            }
+        // If g_pre_mem is not yet held (e.g. shave_mode=2 LATE ALLOC) and the game queries the remaining pool,
+        // reserve 8 MB (0x800000) in the reported size when < 8 MB is free outside [s, e) so the game leaves 8 MB for 1 mid buffer.
+        // avail_need: the need of the canvas rung that will be tried instead of the flat 8 MB.
+        } else if (!g_pre_mem && g_cfg.shave_mode != 1 && g_cfg.shave_mode != 3 && *sizeOut >= 0x1000000u) {
+            size_t dm_sz = sceKernelGetDirectMemorySize();
+            size_t out_lo = (s > 0) ? dm_avail_range(0, (long)s, 0x200000u, NULL) : 0;
+            size_t out_hi = ((size_t)e < dm_sz) ? dm_avail_range((long)e, (long)dm_sz, 0x200000u, NULL) : 0;
+            size_t need = g_avail_need_fn ? g_avail_need_fn() : 0u;
+            size_t base = need ? need : 0x800000u;
+            // avail_need: the rung needs ONE 2 MB-grid block (np_dm_fits), so the largest side counts, not the sum
+            size_t outside = need ? (out_lo > out_hi ? out_lo : out_hi) : out_lo + out_hi;
+            if (outside < base) {
+                size_t keep = (align > base) ? align : base;
                 if (*sizeOut > keep) {
                     *sizeOut -= keep;
                     g_mem_tight = 1;
-                    STAGE("AvailableDirectMemorySize reserve: reported 0x%zx (reserved 0x%zx for 1 mid buffer in range 0x%lx..0x%lx)",
-                          *sizeOut, keep, (long)s, (long)e);
+                    g_avail_reserve_n++;
+                    STAGE("AvailableDirectMemorySize reserve: reported 0x%zx (reserved 0x%zx for %s in range 0x%lx..0x%lx)",
+                          *sizeOut, keep, need ? "the canvas rung (avail_need)" : "1 mid buffer", (long)s, (long)e);
                 }
             }
         }
     }
     return r;
+}
+
+// Does the plugin stand between the game and DirectMemory right now: does it hold any, or has it already cut a game
+// arena? A synthetic tail-only chunk (a made-up physical address backed by FlexibleMemory) answers an allocation the
+// kernel refused, and is right only when the refusal is the plugin's doing. When the plugin holds nothing (scan-only
+// after 'already 60 fps', FG refused, everything released) the kernel's refusal is the game's own: titles probe
+// ranges and expect the failure. A fake success there made CUSA04437 crash 7 ms later (open beta 14, 2026-11-18: 782 MB
+// of DirectMemory free, ours 0, 'arena shave #1 (tail-only chunk)' at 69.362 s, SIGSEGV at 69.369 s).
+static int shave_plugin_took_dm(size_t already_shaved)
+{
+    // g_pre_work also points at netpool / FlexibleMemory blocks (phys -1): only a DirectMemory block counts
+    return g_pre_mem || (g_pre_work && g_pre_work_phys >= 0) || g_mbuf_state == 1 || (g_pbuf && g_pbuf_phys >= 0) ||
+           already_shaved > 0;
+}
+
+// A DirectMemory block the plugin really holds (display, work, GPU or history buffer, each with a real physical
+// address) overlaps the range [s, e) the game asked: only then can the plugin be why the kernel refused it there.
+static int shave_plugin_holds_dm_in(long s, long e)
+{
+#define SHV_IN(p, phys, sz) ((p) && (phys) >= 0 && (sz) > 0 && (long)(phys) < e && (long)(phys) + (long)(sz) > s)
+    return SHV_IN(g_pre_mem, g_pre_mem_phys, g_pre_size) || SHV_IN(g_pre_work, g_pre_work_phys, g_pre_work_sz) ||
+           SHV_IN(g_pre_gpu, g_pre_gpu_phys, g_gpu_sz) || SHV_IN(g_pbuf, g_pbuf_phys, g_pbuf_sz);
+#undef SHV_IN
 }
 
 static int32_t shave_game_alloc(long s, long e, size_t len, size_t align, int type, long *phys, int boot_phase, int is_desc_probe)
@@ -1030,7 +1524,10 @@ static int32_t shave_game_alloc(long s, long e, size_t len, size_t align, int ty
         if (fq == 0 && flex_av >= (len - shave_av) + 0x400000u && max_total_shave < 0x4000000u) {
             max_total_shave = 0x4000000u;
         }
-        if ((strcmp(g_title_id, "CUSA26967") == 0 || strcmp(g_title_id, "CUSA31580") == 0) &&
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
+        if ((VCFG_TITLE_IS(g_title_id, "CUSA26967") || VCFG_TITLE_IS(g_title_id, "CUSA31580")) &&
             fq == 0 && flex_av >= (len - shave_av) + 0x2000000u && max_total_shave < 0x6000000u) {
             max_total_shave = 0x6000000u;
         }
@@ -1044,8 +1541,34 @@ static int32_t shave_game_alloc(long s, long e, size_t len, size_t align, int ty
             release_pbuf();
             fq = ((int32_t (*)(size_t *))(void *)sceKernelAvailableFlexibleMemorySize)(&flex_av);
         }
+        // Which shave below runs (real part + tail, or the tail-only chunk), decided before the FlexibleMemory work
+        // block goes to the game: a shave refused after the give-back (descending-size probe, no plugin DirectMemory
+        // block in the range, shave14) would leave FG paused for the session (second Fable review). Both helpers
+        // look at DirectMemory blocks only: releasing the FlexibleMemory work block does not change them.
+        int real_shave = shave_av >= 0x4000u && (len >= 0x100000u || has_large_arena_shave) &&
+                         (boot_phase || post_menu_world_arena || shave_plugin_holds_dm_in(s, e)) &&
+                         !(cusa04529_audio_fix() && len == AUDIO_FIX_TAIL && type == 0) &&
+                         !(is_desc_probe && len > 0x400000u && shave_av >= 0x40000u);
+        int tail_only = !real_shave && shave_av == 0 && shave_plugin_took_dm(already_shaved) &&
+                        !cusa04529_audio_fix() && (!boot_phase || g_mbuf_state == 1 || len >= 0x100000u) &&
+                        (g_pre_mem || g_mbuf_state == 1 || !boot_phase || has_large_arena_shave) &&
+                        ((g_pre_mem && len <= g_pre_size && already_shaved + len <= g_pre_size) ||
+                         ((g_mbuf_state == 1 || !boot_phase || has_large_arena_shave) && len <= 0x1000000u &&
+                          already_shaved + len <= max_total_shave)) &&
+                        (!is_desc_probe || len <= 0x400000u);
+        int s14_on = g_s14_state == 1 && g_pre_size >= S14_KEEP;
+        int s14_shape = boot_phase && shave_av >= 0x4000u && (len >= 0x100000u || has_large_arena_shave) &&
+                        !(is_desc_probe && len > 0x400000u && shave_av >= 0x40000u);
+        int gave_work = 0;
+        if (fq == 0 && flex_av < need_tail && (real_shave || tail_only) && g_valve_flex_work == 1 && g_pre_work &&
+            g_pre_work_phys < 0 && flex_av + g_pre_work_sz >= need_tail &&
+            (!s14_on || (s14_shape && flex_av + g_pre_work_sz >= need_tail + S14_FLEX_FLOOR)) &&
+            (gave_work = hibernate_flex_work()) != 0) {
+            fq = ((int32_t (*)(size_t *))(void *)sceKernelAvailableFlexibleMemorySize)(&flex_av);
+        }
         int flex_ok = (fq != 0 || flex_av >= need_tail);
         if (!flex_ok) {
+            if (gave_work) g_valve_flex_work = 1;
             return (int32_t)0x80020023u;
         }
         // shave14 FlexibleMemory budget. With an 8 MiB reserve this tail would be need_tail - S14_EXTRA (at least 0) and,
@@ -1056,26 +1579,31 @@ static int32_t shave_game_alloc(long s, long e, size_t len, size_t align, int ty
         // flex_av >= need_tail + 0x1800000 - S14_EXTRA = need_tail + S14_FLEX_FLOOR. A query error or a shorter pool
         // falls back: step 5 shrinks the reserve to 8 MiB and shaves as without shave14. Only a real shave (not the
         // synthetic tail-only chunk) uses it.
-        if (g_s14_state == 1 && g_pre_size >= S14_KEEP) {
-            int s14_ok = boot_phase && fq == 0 && flex_av >= need_tail + S14_FLEX_FLOOR &&
-                         shave_av >= 0x4000u && (len >= 0x100000u || has_large_arena_shave) &&
-                         !(is_desc_probe && len > 0x400000u && shave_av >= 0x40000u);
+        if (s14_on) {
+            int s14_ok = s14_shape && fq == 0 && flex_av >= need_tail + S14_FLEX_FLOOR;
             if (!s14_ok) {
                 g_s14_state = -1;
                 STAGE("shave14: FlexibleMemory 0x%zx (q=0x%08x) for tail 0x%zx + floor 0x%x, real part 0x%zx -> back to the "
                       "8 MiB display reserve and today's shave", flex_av, (unsigned)fq, need_tail, S14_FLEX_FLOOR, shave_av);
+                if (gave_work) g_valve_flex_work = 1;
                 return (int32_t)0x80020023u;
             }
             g_s14_flex_before = flex_av;
         }
-        if (shave_av >= 0x4000u && (len >= 0x100000u || has_large_arena_shave) &&
-            !(cusa04529_audio_fix() && len == AUDIO_FIX_TAIL && type == 0) &&
-            !(is_desc_probe && len > 0x400000u && shave_av >= 0x40000u)) {
+        // After boot a real shave (the game gets shave_av real bytes and a FlexibleMemory tail for the rest) turns the
+        // kernel's refusal into a success too. It is justified at boot (the arenas are being laid out around the
+        // plugin's reserve) and later only when a DirectMemory block the plugin really holds lies in the range the
+        // game asked: otherwise the refusal is the game's own (second review, A1 d; 109 boot traces and 46 audio_fix
+        // cases do not need more).
+        if (real_shave) {
             int32_t sr = HOOK_CONTINUE(sceKernelAllocateDirectMemory, int32_t (*)(long, long, size_t, size_t, int, long *),
                                        s, e, shave_av, align, type, phys);
             if (sr == 0 && phys) {
                 record_shave_entry(*phys, shave_av, len, type);
                 g_mem_tight = 1;
+                // The work block went to an earlier tail whose real part the kernel refused (state 1, no block): this
+                // tail now maps that FlexibleMemory, so recovery must not take it back (third Fable review).
+                if (g_valve_flex_work == 1 && !g_pre_work && len > shave_av) g_valve_flex_work = 2;
                 if (g_s14_state == 1) {
                     g_s14_tail_extra = (len - shave_av) < S14_EXTRA ? (len - shave_av) : S14_EXTRA;
                     STAGE("shave14: arena tail 0x%zx = 0x%zx with an 8 MiB reserve + 0x%zx for the 2nd buffer; flex_av "
@@ -1087,28 +1615,39 @@ static int32_t shave_game_alloc(long s, long e, size_t len, size_t align, int ty
                       len, shave_av, *phys, len - shave_av, reserve);
                 return 0;
             }
-        } else if (shave_av == 0 && !cusa04529_audio_fix() && (!boot_phase || g_mbuf_state == 1 || len >= 0x100000u) &&
-                   (g_pre_mem || g_mbuf_state == 1 || !boot_phase || has_large_arena_shave) &&
-                   ((g_pre_mem && len <= g_pre_size && already_shaved + len <= g_pre_size) ||
-                    ((g_mbuf_state == 1 || !boot_phase || has_large_arena_shave) && len <= 0x1000000u && already_shaved + len <= max_total_shave)) &&
-                   (!is_desc_probe || len <= 0x400000u)) {
+            // The kernel refused the real part after the work block went to the game: the game gets the refusal, and
+            // recovery may take FlexibleMemory again after 180 flips (state 1, not 2) so FG does not stay paused.
+            if (gave_work) g_valve_flex_work = 1;
+        } else if (tail_only) {
             {
                 // Exact final chunk (or runtime streaming chunk up to 16 MB) when 0 bytes of unallocated DirectMemory
                 // remain outside our scanout buffers, and not an intermediate step of a descending-size probe loop:
                 // synthesize a tail-only shave entry backed by FlexibleMemory on MapDirectMemory/BatchMap while keeping
                 // scanout buffers intact.
-                long base_syn = (g_pre_mem && g_pre_mem_phys > 0)
-                    ? g_pre_mem_phys
-                    : (long)(sceKernelGetDirectMemorySize() - 0x2000000u);
+                // The made-up address lies ABOVE the DirectMemory pool, where the kernel never hands out a block: an
+                // address inside the pool can be one the game already holds or gets later, and then Map / Release /
+                // BatchMap of the game's REAL block are taken for the synthetic one. CUSA04437, open beta 14: the game
+                // held a real 2 MiB block at 0x11e000000 since 1.988 s, the synthetic 8 MiB got the same address at
+                // 69.362 s (pool size - 32 MiB), the game released its real block and the hook unmapped the synthetic
+                // mapping it was writing to (review of 2026-11-18, finding A1). Before: g_pre_mem_phys, else size - 32 MiB.
+                // No exception for a chunk inside the display block the plugin holds (second review, A1): the block is
+                // given back, shrunk or moved later (release_early_mem, shrink_early_mem_to_ex,
+                // relocate_early_mem_outside) while the chunk lives, and the kernel may then hand the same address to
+                // a real block. The recorded audio_fix boot that expected the old address only recorded what the code
+                // did that day (tools/tests/test_real_traces.py checks the chunk, not the number).
+                // The ADDRESS is aligned as asked, not only the offset: the base is 2 MiB aligned, a 4 MiB request on
+                // a pool of 0x137200000 would otherwise get an address with 0x200000 in its low bits.
                 size_t cur_off = (g_syn_phys_cursor > already_shaved) ? g_syn_phys_cursor : already_shaved;
-                if (eff_align > 0x4000u && (eff_align & (eff_align - 1u)) == 0) {
-                    cur_off = (cur_off + eff_align - 1u) & ~(eff_align - 1u);
-                }
-                long syn_phys = base_syn + (long)cur_off;
+                size_t dm_top = (sceKernelGetDirectMemorySize() + 0x1FFFFFu) & ~(size_t)0x1FFFFFu;
+                size_t syn_al = (eff_align > 0x4000u && (eff_align & (eff_align - 1u)) == 0) ? eff_align : 0x4000u;
+                size_t syn_abs = (dm_top + cur_off + syn_al - 1u) & ~(syn_al - 1u);
+                cur_off = syn_abs - dm_top;
+                long syn_phys = (long)syn_abs;
                 g_syn_phys_cursor = cur_off + len;
                 if (phys) *phys = syn_phys;
                 record_shave_entry(syn_phys, 0, len, type);
                 g_mem_tight = 1;
+                if (g_valve_flex_work == 1 && !g_pre_work) g_valve_flex_work = 2;   // as for the real shave above
                 STAGE("arena shave #%d (tail-only chunk) OK: game asked len=0x%zx, synthetic phys=0x%lx (backed by flex on map)",
                       g_shave_n, len, syn_phys);
                 return 0;
@@ -1132,12 +1671,15 @@ static int yield_early_dm_in_range(long s, long e, size_t eff_align)
     if (g_pre_work && g_pre_work_phys > 0 && g_pre_work_phys < e && g_pre_work_phys + (long)g_pre_work_sz > s &&
         !(eff_align >= 0x200000u && g_pre_work_phys + (long)g_pre_work_sz <= g_low_sub2mb_end)) {
         release_early_work();
+        // safe_try_activate: the work block may come from FlexibleMemory. Not after the canvas pool (g_pre_work in
+        // canvas mode).
+        if (!g_pre_work && !g_canvas_mode) g_valve_work_yielded = 1;
         rel_any = 1;
     }
     if (g_pre_gpu && g_pre_gpu_phys > 0 && g_pre_gpu_phys < e && g_pre_gpu_phys + (long)g_gpu_sz > s &&
         !(eff_align >= 0x200000u && g_pre_gpu_phys + (long)g_gpu_sz <= g_low_sub2mb_end)) {
         release_early_gpu();
-        rel_any = 1;
+        if (!g_pre_gpu) rel_any = 1; // kept when live (release_early_gpu guard): game must not retry
     }
     g_own_alloc--;
     return rel_any;
@@ -1192,8 +1734,10 @@ int32_t sceKernelAllocateDirectMemory_hook(long s, long e, size_t len, size_t al
             sr = HOOK_CONTINUE(sceKernelAllocateDirectMemory, int32_t (*)(long, long, size_t, size_t, int, long *),
                                s, e, real_len, align, type, phys);
         if (sr == 0 && phys) {
+            LATE60_NOTE_GAME_ALLOC();
             record_shave_entry(*phys, real_len, len, type);
             g_af_preshave_len = len;
+            g_af_preshave_us = sceKernelGetProcessTime();
             g_mem_tight = 1;
             uint32_t acnt = __atomic_add_fetch(&g_dbg_allocs, 1u, __ATOMIC_RELAXED);
             (void)acnt;
@@ -1208,6 +1752,7 @@ int32_t sceKernelAllocateDirectMemory_hook(long s, long e, size_t len, size_t al
         }
     }
 
+    int desc_probe = 0;   // this refused request is a descending-size probe (is_desc_probe below; game_oom_stamp)
     int32_t r = HOOK_CONTINUE(sceKernelAllocateDirectMemory, int32_t (*)(long, long, size_t, size_t, int, long *),
                               s, e, len, align, type, phys);
     if (!g_own_alloc && !g_safe_never && (uint32_t)r == 0x80020023u && e > s && (size_t)(e - s) >= len) {
@@ -1276,6 +1821,7 @@ int32_t sceKernelAllocateDirectMemory_hook(long s, long e, size_t len, size_t al
                              g_shave_last_probe_s == s &&
                              g_shave_last_probe_e == e &&
                              g_shave_last_probe_len > len);
+        desc_probe = is_desc_probe;
         if ((uint32_t)r == 0x80020023u) {
             r = shave_game_alloc(s, e, len, align, type, phys, boot_phase, is_desc_probe);
             if ((uint32_t)r == 0x80020023u && !boot_phase && g_pre_work && g_pre_work_phys >= 0 &&
@@ -1298,11 +1844,14 @@ int32_t sceKernelAllocateDirectMemory_hook(long s, long e, size_t len, size_t al
                 r = shave_game_alloc(s, e, len, align, type, phys, boot_phase, is_desc_probe);
         }
         int is_exact_fixed_range = (s > 0 && e > s && (size_t)(e - s) < len + 0x800000u);
+#ifndef VCFG_TITLE_IS   /* host harnesses without overlay/title_families.h: the exact id */
+#define VCFG_TITLE_IS(id, canon) (strcmp((id), (canon)) == 0)
+#endif
         if ((uint32_t)r == 0x80020023u && g_pre_mem &&
             !(is_cusa06782() && !boot_phase) &&
             (g_mbuf_state <= 0 ||
              (boot_phase && g_vo_submit_flips == 0 &&
-              (strcmp(g_title_id, "CUSA13323") == 0 || strcmp(g_title_id, "CUSA11456") == 0) &&
+              (VCFG_TITLE_IS(g_title_id, "CUSA11456") || VCFG_TITLE_IS(g_title_id, "CUSA13323")) &&
               len >= 0x4000000u) ||
              (!boot_phase && (g_cfg.shave_mode == 1 || g_cfg.shave_mode == 3))) &&
             !(non_2mb_giant_bundle && g_cfg.shave_mode == 2 && !is_exact_fixed_range) && total_shaved_bytes() < g_pre_size) {
@@ -1352,13 +1901,20 @@ int32_t sceKernelAllocateDirectMemory_hook(long s, long e, size_t len, size_t al
     if (!g_own_alloc && r == 0) {
         g_shave_last_probe_len = 0;
         g_shave_last_probe_tid = -1;
+        g_oom_own_probe_len = 0;
+        g_oom_own_probe_tid = -1;
     }
+    void *caller = __builtin_return_address(0);   // once: both branches below use it
     if (!g_own_alloc) {
+        LATE60_NOTE_GAME_ALLOC();
         if (r != 0) __atomic_add_fetch(&g_dbg_alloc_fail, 1u, __ATOMIC_RELAXED);
         uint32_t acnt = __atomic_add_fetch(&g_dbg_allocs, 1u, __ATOMIC_RELAXED);
-        void *caller = __builtin_return_address(0);
         api_ring_push("AllocDM(len=0x%zx al=0x%zx ty=%d) = 0x%08x phys=0x%lx c=%p",
                       len, align, type, (unsigned)r, (r == 0 && phys) ? *phys : 0L, caller);
+        if ((uint32_t)r == 0x80020023u) {   // GAME OOM stamp for the crash handler (same clock as its 'us')
+            game_oom_stamp(len, desc_probe);
+        }
+        MP_CALL(mp_on_alloc(r, (r == 0 && phys) ? *phys : 0L, s, e, len, align, type, caller));
         int early_boot = (g_flips < INJECT_AFTER_FLIPS && g_vo_submit_flips < INJECT_AFTER_FLIPS);
         if (r != 0 || (early_boot && (len >= 0x100000u || acnt <= 48u)))
             STAGE("game AllocateDirectMemory(len=0x%zx align=0x%zx type=%d range=0x%lx..0x%lx) = 0x%08x phys=0x%lx caller=%p",
@@ -1385,6 +1941,16 @@ int32_t sceKernelAllocateDirectMemory_hook(long s, long e, size_t len, size_t al
                   (r == 0) ? (is_syn ? "synthetic" : (is_partial ? "partial-flex" : "real")) : "failed", caller);
             a10249_log_budget("alloc5");
         }
+    } else if ((uint32_t)r == 0x80020023u && g_self_mod_e > g_self_mod_s &&
+               ((uintptr_t)caller < g_self_mod_s || (uintptr_t)caller >= g_self_mod_e)) {
+        // The game's refused request while another thread held g_own_alloc (the counter is global, not per thread):
+        // count and log it too, every 0x80020023 returned to the game is an alloc_fail (CUSA31991 AC9370 showed 0).
+        __atomic_add_fetch(&g_dbg_alloc_fail, 1u, __ATOMIC_RELAXED);
+        api_ring_push("AllocDM(len=0x%zx al=0x%zx ty=%d) = 0x%08x c=%p (game, own_alloc=%d)",
+                      len, align, type, (unsigned)r, caller, g_own_alloc);
+        game_oom_stamp(len, oom_own_desc_probe(scePthreadGetthreadid(), s, e, len));
+        STAGE("game AllocateDirectMemory(len=0x%zx align=0x%zx type=%d range=0x%lx..0x%lx) = 0x%08x caller=%p "
+              "(during a plugin request, own_alloc=%d)", len, align, type, s, e, (unsigned)r, caller, g_own_alloc);
     }
     return r;
 }
@@ -1636,6 +2202,7 @@ static int32_t handle_game_map_inner(void **addr, size_t len, int type, int prot
                             a10249_log_budget("after_arenas");
                         return 0;
                     }
+                    LATE60_NOTE_GAME_ALLOC();
                     int32_t rf = map_shaved_flex_tail(want_va, tail_part, shave_cut, prot, se->type,
                                                       (uintptr_t)(*addr), (uintptr_t)(*addr) + len, dmStart);
                     if (rf == 0) {
@@ -1679,6 +2246,7 @@ static int32_t handle_game_map_inner(void **addr, size_t len, int type, int prot
                                         req_end > g_pre_mem_phys && dmStart < g_pre_mem_phys + (long)g_pre_size);
                 if (se->real_len == 0 || overlaps_pre_mem) {
                     flush_map_run();
+                    LATE60_NOTE_GAME_ALLOC();
                     int32_t rf = map_flex_aligned(addr, orig_addr_in, len, prot, flags, maxPageSize);
                     if (rf == 0 && *addr) {
                         g_shave_tail_mapped = 1;
@@ -1706,6 +2274,7 @@ static int32_t handle_game_map_inner(void **addr, size_t len, int type, int prot
             long shave_end = se->phys + (long)se->orig_len;
             if (dmStart >= shave_cut && req_end <= shave_end) {
                 flush_map_run();
+                LATE60_NOTE_GAME_ALLOC();
                 int32_t rf = map_flex_aligned(addr, orig_addr_in, len, prot, flags, maxPageSize);
                 if (rf == 0 && *addr) {
                     g_shave_tail_mapped = 1;
@@ -1723,6 +2292,7 @@ static int32_t handle_game_map_inner(void **addr, size_t len, int type, int prot
     if (!g_own_alloc) {
         uintptr_t va_out = (r == 0 && addr && *addr) ? (uintptr_t)(*addr) : 0;
         uint32_t mcnt = __atomic_add_fetch(&g_dbg_maps, 1u, __ATOMIC_RELAXED);
+        MP_CALL(mp_on_map(r, dmStart, len, va_out, prot, caller));
         api_ring_push("%s(phys=0x%lx len=0x%zx prot=0x%x fl=0x%x in=%p) = 0x%08x va=0x%lx c=%p",
                       mname, dmStart, len, prot, flags, orig_addr_in, (unsigned)r, (unsigned long)va_out, caller);
         if (r == 0 && len == 0x100000u && map_kind != 1) {
@@ -1945,6 +2515,7 @@ static int32_t handle_release_dm_common(off_t start, size_t len, int is_checked,
     if (!is_ours) {
         uint32_t rcnt = __atomic_add_fetch(&g_dbg_releases, 1u, __ATOMIC_ACQ_REL);
         api_ring_push("ReleaseDM(phys=0x%lx len=0x%zx) = 0x%08x c=%p", (long)start, len, (unsigned)r, caller);
+        MP_CALL(mp_on_release((long)start, len, r));
         int early_boot = (g_flips < INJECT_AFTER_FLIPS && g_vo_submit_flips < INJECT_AFTER_FLIPS);
         if (r != 0 || (early_boot && (len >= 0x100000u || rcnt <= 32u)))
             STAGE("game ReleaseDirectMemory(phys=0x%lx len=0x%zx) = 0x%08x caller=%p", (long)start, len, (unsigned)r, caller);
@@ -2122,9 +2693,17 @@ static int32_t handle_game_batch_map(void *entries, int numEntries, int *numOut,
     tid_guard_leave(g_in_batch_tids, slot);
 
     if (!g_own_alloc) {
+        int has_flex_op = has_shave_hit;
+        if (!has_flex_op && ent && numEntries > 0 && numEntries <= 4096) {
+            for (int bi = 0; bi < numEntries; bi++) {
+                if (ent[bi].operation == 3 /*MAP_FLEXIBLE*/) { has_flex_op = 1; break; }
+            }
+        }
+        if (has_flex_op) LATE60_NOTE_GAME_ALLOC();
         if (r != 0) __atomic_add_fetch(&g_dbg_batch_fail, 1u, __ATOMIC_RELAXED);
         uint32_t bcnt = __atomic_add_fetch(&g_dbg_batch_maps, 1u, __ATOMIC_RELAXED);
         int n_done = numOut ? *numOut : total_done;
+        MP_CALL(mp_on_batch(entries, numEntries, n_done, r, caller));
         long e0_phys = (ent && numEntries > 0) ? (long)ent[0].offset : 0L;
         size_t e0_len = (ent && numEntries > 0) ? ent[0].length : 0u;
         void *e0_va = (ent && numEntries > 0) ? ent[0].start : NULL;
@@ -2195,6 +2774,49 @@ static void debug_hooks_install(void)
     HOOK32(sceKernelMapNamedDirectMemory);
     g_dm_hooks = 1;
     crash_load_modules();
+    for (int i = 0; i < g_crash_nmods; i++) {   // the plugin's own text: callers inside it are the plugin's requests
+        uintptr_t self = (uintptr_t)&debug_hooks_install;
+        if (self >= g_crash_mods[i].base0 && self < g_crash_mods[i].end0) {
+            g_self_mod_s = g_crash_mods[i].base0;
+            g_self_mod_e = g_crash_mods[i].end0;
+            g_self_data_s = g_crash_mods[i].base1;
+            g_self_data_e = g_crash_mods[i].end1;
+            break;
+        }
+    }
+    const char *self_src = "modlist";
+    if (g_self_mod_e <= g_self_mod_s) {
+        // crashfix: on hardware sceKernelGetModuleList at plugin load lists only eboot.bin/libSceFios2/libc (field
+        // crash logs: "LOADED MODULES (3)"), never the GoldHEN-loaded PRX, whatever its file name. Take the mapping
+        // that holds our own code instead (same source as memprobe's own-text range).
+        OrbisKernelVirtualQueryInfo self_vq;
+        memset(&self_vq, 0, sizeof(self_vq));
+        uintptr_t self = (uintptr_t)&debug_hooks_install;
+        if (sceKernelVirtualQuery((const void *)self, 0, &self_vq, sizeof(self_vq)) == 0 &&
+            (uintptr_t)self_vq.unk01 <= self && self < (uintptr_t)self_vq.unk02) {
+            g_self_mod_s = (uintptr_t)self_vq.unk01;
+            g_self_mod_e = (uintptr_t)self_vq.unk02;
+            self_src = "vquery";
+        }
+    }
+    if (g_self_data_e <= g_self_data_s) {   // no data segment from the module list: the mapping that holds our own bss
+        OrbisKernelVirtualQueryInfo data_vq;
+        memset(&data_vq, 0, sizeof(data_vq));
+        uintptr_t dp = (uintptr_t)&g_self_data_s;
+        if (sceKernelVirtualQuery((const void *)dp, 0, &data_vq, sizeof(data_vq)) == 0 &&
+            (uintptr_t)data_vq.unk01 <= dp && dp < (uintptr_t)data_vq.unk02) {
+            g_self_data_s = (uintptr_t)data_vq.unk01;
+            g_self_data_e = (uintptr_t)data_vq.unk02;
+        }
+    }
+    if (g_self_mod_e <= g_self_mod_s) STAGE("GAME OOM caller-check disabled: the plugin's own module bounds were not found");
+    else {
+        STAGE("own module bounds 0x%lx..0x%lx (src=%s)", (unsigned long)g_self_mod_s, (unsigned long)g_self_mod_e, self_src);
+        STAGE("own data/bss bounds 0x%lx..0x%lx", (unsigned long)g_self_data_s, (unsigned long)g_self_data_e);
+        vcfg_probe_set_self(g_self_mod_s, g_self_mod_e, g_self_data_s, g_self_data_e);   // crashfix: guard faults inside our module are reported
+    }
+    mp_install();
+    ph_install();   // reads /data/bb_probe/physhm_probe only; the probe itself runs later on the io thread
     // Hook libkernel DirectMemory / BatchMap / VirtualQuery entrypoints directly via their resolved PLT/GOT symbols
     // (on PS4 firmware 11.00+, sceKernelGetModuleList only enumerates user modules and omits libkernel.sprx).
     if (!g_main_dm_hooked &&
@@ -2242,6 +2864,7 @@ static void debug_hooks_install(void)
 static void debug_hooks_remove(void)
 {
     if (g_vquery_hooked) { Detour_RestoreFunction(&Detour_sceKernelVirtualQuery); g_vquery_hooked = 0; }
+    mp_remove();
     if (g_main_dm_hooked) { Detour_RestoreFunction(&Detour_sceKernelAllocateMainDirectMemory); g_main_dm_hooked = 0; }
     if (g_map2_dm_hooked) { Detour_RestoreFunction(&Detour_sceKernelMapDirectMemory2); g_map2_dm_hooked = 0; }
     if (g_rel_dm_hooked) { Detour_RestoreFunction(&Detour_sceKernelReleaseDirectMemory); g_rel_dm_hooked = 0; }

@@ -31,9 +31,15 @@ __declspec(dllexport) int vcfg_preview(uint32_t *px, int w, int h, const uint8_t
     }
     a->ngames = ngames;
     ui_memcpy(a->version, "2.26", 5);
+    ui_memcpy(a->console_id, "A1B2C3D4", 9);
     a->dark_theme = (scene == 9) ? 0 : 1;
     a->tab = scene == 2 ? TAB_DEFAULTS : scene == 3 ? TAB_OVERLAY : scene == 4 ? TAB_INSTALL :
-             (scene >= 6 && scene <= 9) ? TAB_DEV : TAB_GAMES;
+             (scene >= 6 && scene <= 9) ? TAB_DEV : (scene >= 10 && scene <= 12) ? TAB_BETA : TAB_GAMES;
+    if (scene >= 10 && scene <= 12) {   // ENGSEL: 06 BETA with each FG path value
+        a->fg_path = scene - 10; a->pro_try = scene == 11; a->nlog = 2;
+        ui_memcpy(a->log[0], "FG PATH: AUTO - FROM THE NEXT GAME START.", 42);
+        ui_memcpy(a->log[1], "SETTINGS SAVED", 15);
+    }
     a->detail = scene == 1; a->row = (scene >= 6 && scene <= 9) ? 0 : (scene == 1 ? 5 : 0); a->sel = scene == 5 ? 3 : 0;
     a->dev_expand = (scene == 7 || scene == 9) ? 1 : 0;
     if (scene >= 6 && scene <= 9 && ngames > 0) {

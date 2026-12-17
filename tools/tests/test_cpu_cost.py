@@ -239,7 +239,7 @@ def expected_lines():
 
 def parse_trace(body: str):
     ls = body.split("\n")
-    assert ls[0] == "VCFG trace" and ls[2] == "engine: classic" and ls[3] == "title: CUSA18723", ls[:6]
+    assert re.match(r"^VCFG trace git=\S+ boot=[0-9a-f]{8}$", ls[0]) and ls[2] == "engine: classic" and ls[3] == "title: CUSA18723", ls[:6]
     total = int(ls[5].split(":", 1)[1].strip())
     secs = int(ls[6].split(":", 1)[1].strip())
     assert ls[7] == "---- first lines ----"
@@ -260,9 +260,9 @@ def line_index(row: str) -> int:
     return int(m.group(1)) if m.group(1) else 2700
 
 
-def render_today(total, secs, head, tail, skipped, firmware="13.508.001"):
-    s = "VCFG trace\nversion: 2.34\nengine: classic\ntitle: CUSA18723\nfirmware: %s\nlog lines: %u\nseconds since start: %u\n" % (
-        firmware, total, secs)
+def render_today(total, secs, head, tail, skipped, firmware="13.508.001", hdr0="VCFG trace"):
+    s = "%s\nversion: 2.34\nengine: classic\ntitle: CUSA18723\nfirmware: %s\nlog lines: %u\nseconds since start: %u\n" % (
+        hdr0, firmware, total, secs)
     s += "---- first lines ----\n" + "".join(h + "\n" for h in head)
     if skipped is not None:
         s += "---- last lines (%u skipped before) ----\n" % skipped + "".join(t + "\n" for t in tail)
@@ -342,13 +342,15 @@ class FlightRecorderLite(unittest.TestCase):
 
     def test_today_format_is_unchanged(self):
         snaps, _ = self.runs[0]
-        self.check_structure(snaps, 200)
+        self.check_structure(snaps, 1000)   # TRACE_TAIL
+        hdr0s = {body.split("\n", 1)[0] for _, body in snaps}
+        self.assertEqual(len(hdr0s), 1)
         for at, body in snaps:
-            self.assertEqual(body, render_today(*parse_trace(body)), at)
+            self.assertEqual(body, render_today(*parse_trace(body), hdr0=body.split("\n", 1)[0]), at)
 
     def test_lite_same_structure(self):
         snaps, _ = self.runs[1]
-        self.check_structure(snaps, 400)
+        self.check_structure(snaps, 2000)
         for at, body in snaps:
             for hl in body.split("\n")[5:7]:
                 self.assertRegex(hl, r"^(log lines|seconds since start): \d+ *$")
@@ -367,7 +369,7 @@ class FlightRecorderLite(unittest.TestCase):
         self.assertLess(b1 * 10, b0, (b0, b1))
 
     def test_lite_switched_on_mid_start(self):
-        self.check_structure(self.runs[2][0], 400)
+        self.check_structure(self.runs[2][0], 2000)
 
 
 def c_format_len(fmt: str, values) -> int:
@@ -380,14 +382,14 @@ class CallSites(unittest.TestCase):
     def test_each_cut_has_its_own_file(self):
         fn = extract_function(MAIN_C, "static void cc_read_cuts(void)")
         for name, var in (("monev", "g_cc_monev"), ("iolazy", "g_cc_iolazy"), ("nospin", "g_cc_nospin"),
-                          ("tracelite", "g_tr_lite"), ("quietlog", "g_cc_quiet")):
+                          ("quietlog", "g_cc_quiet")):
             self.assertIn('%s = cc_file("%s")' % (var, name), fn)
         self.assertIn('snprintf(p, sizeof(p), LOG_DIR "/%s_%s", name, g_title_id)', extract_function(MAIN_C, "static int cc_file("))
         start = extract_function(MAIN_C, "static void io_start(void)")
         self.assertLess(start.index("cc_read_cuts();"), start.index("scePthreadCreate"))
         for v in ("g_cc_monev = 0", "g_cc_iolazy = 0", "g_cc_nospin = 0", "g_cc_quiet = 0"):
             self.assertIn(v, MAIN_C)
-        self.assertIn("static int g_tr_lite = 0;", TRACE_H.read_text(encoding="utf-8"))
+        self.assertIn("static int g_tr_lite = 1;", TRACE_H.read_text(encoding="utf-8"))   # lite is the default now
 
     def test_monitor_default_is_todays_poll(self):
         w = extract_function(MAIN_C, "static int cc_mon_wait(void)")

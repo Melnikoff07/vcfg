@@ -12,3 +12,10 @@ __pycache__/
 # launcher drawing preview output
 build/preview/
 /bench/
+
+# self-update signing keys and publish state (private keys MUST NEVER enter git)
+*.pem
+*.key
+*_priv.key
+update_keys_private/
+publish_state.json

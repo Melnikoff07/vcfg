@@ -41,6 +41,7 @@ static Theme theme_of(const App *a)
 
 static void itoa_(int v, char *o) { char t[12]; int n = 0, neg = v < 0; if (neg) v = -v; do { t[n++] = (char)('0' + v % 10); v /= 10; } while (v); int k = 0; if (neg) o[k++] = '-'; while (n) o[k++] = t[--n]; o[k] = 0; }
 static void cat(char *d, const char *s) { while (*d) d++; while (*s) *d++ = *s++; *d = 0; }
+static int starts_(const char *s, const char *p) { while (*p) { if (*s++ != *p++) return 0; } return 1; }
 
 static const char *mode_name(int p) { return p == 1 ? "FAST" : p == 2 ? "SHARP" : "QUALITY"; }   // preset 0 / 1 / 2, as the plugin
 static const char *aa_name(int e) { return e == 2 ? "STRONG" : e == 1 ? "LIGHT" : "OFF"; }
@@ -110,14 +111,20 @@ static int draw_header(Canvas *c, App *a)
     if (a->version[0]) { char v[24] = "V"; cat(v, a->version); draw_text(c, &f->mono, M + lw + 56 + 34, bottom - 82, v, th.dim, 1); }
     draw_text(c, &f->mono, M + lw + 56 + 34, bottom - 46, "VIBE CODED", th.ink, 1);
     draw_text(c, &f->mono, M + lw + 56 + 34, bottom - 10, "FRAME GENERATOR", th.ink, 1);
-    static const char *tabs[TAB_COUNT] = { "01 GAMES", "02 DEFAULTS", "03 OVERLAY", "04 PLUGIN", "05 DEV" };
+    if (a->console_id[0]) {   // testers paste this id in Discord; lookup.py --cid finds their sessions and crash files
+        static const char *hint = "Paste this ID in Discord when you report a problem";
+        char id[24] = "VCFG ID: "; cat(id, a->console_id);
+        draw_text(c, &f->mono, c->w - M - text_width(&f->mono, id, 1), bottom - 82, id, th.ink, 1);
+        draw_text(c, &f->mono, c->w - M - text_width(&f->mono, hint, 1), bottom - 50, hint, th.dim, 1);
+    }
+    static const char *tabs[TAB_COUNT] = { "01 GAMES", "02 DEFAULTS", "03 OVERLAY", "04 PLUGIN", "05 DEV", "06 BETA" };
     int x = c->w - M;
     for (int i = TAB_COUNT - 1; i >= 0; i--) {
         int w = text_width(&f->mono, tabs[i], 1);
         x -= w;
         if (i == a->tab) { fill_rect(c, x - 14, bottom - 40, w + 28, 50, th.tab_bg); draw_text(c, &f->mono, x, bottom - 6, tabs[i], th.tab_fg, 1); }
         else draw_text(c, &f->mono, x, bottom - 6, tabs[i], th.ink, 1);
-        x -= 44;
+        x -= 32;
     }
     if (a->turned_off) {
         int by = bottom + 8, bh = 40, bw = c->w - 2 * M;
@@ -283,16 +290,18 @@ static void draw_card(Canvas *c, App *a, Game *g, int idx, int x, int y, int w, 
         }
     }
     int ry = y + h - 98;
-    if (g->dev.has_crash || g->dev.safe_state > 0 || g->dev.diag_kind >= DIAG_OOM_BOOT) {
+    if (g->dev.has_crash || g->dev.safe_state > 0 || diag_is_crash(g->dev.diag_kind)) {
         draw_text(c, &f->mono, x + p, ry - 14, "! CRASH: SEE 05 DEV", RED, 1);
+    } else if (g->dev.reg_deferred) {
+        draw_text(c, &f->mono, x + p, ry - 14, "EARLY REG DEFERRED", sub_ink, 1);
     }
     fill_rect(c, x + p, ry, isz, 4, bar_col);
     char lab[48] = "";
     if (!g->installed) cat(lab, "NOT INSTALLED");
     else if (a->turned_off) cat(lab, "VCFG TURNED OFF");
     else if (g->testing) cat(lab, "UNSTABLE, OFF");
-    else if (g->experimental) cat(lab, g->s.fg ? "EXPERIMENTAL" : "EXPERIMENTAL, OFF");
-    else if (!g->s.fg) cat(lab, "FG OFF");
+    else if (!g->s.fg) cat(lab, "FG OFF/NO PLUGIN");   // FG off unmaps the title in plugins.ini (main.c build_map)
+    else if (g->experimental) cat(lab, "EXPERIMENTAL");
     else cat(lab, mode_name(g->s.preset));
     draw_text(c, &f->mono, x + p, y + h - 30, lab, fg_ink, 1);
     const char *num = fg_on ? "60" : "30";
@@ -371,10 +380,11 @@ static void draw_rows(Canvas *c, App *a, int x, int y, int w, const char *head, 
 // is always shown. The app does not know the running game, so only the dependency between settings is shown.
 static int settings_row_visible(const Settings *s, int lock20, int row)
 {
-    if (row == 1) return s->fg != 0;
-    if (row == 5) return s->fg != 0 && s->preset != 1 && !lock20;
-    if (row == 6) return s->fg != 0 && !lock20;
-    return row >= 0 && row <= 7;
+    // SLIM (owner, 2026-11-18): the app offers frame generation, the overlay and what follows them. Mode (1),
+    // Sharpness (2), Anti-aliasing (3), Below 30 FPS (5) and Low latency (6) are gone from every panel: the plugin
+    // fixes them off (classic/source/main.c cfg_slim), a row for them would promise what no longer happens.
+    (void)s; (void)lock20;
+    return row == 0 || row == 4 || row == 7;
 }
 static int settings_lock20(const App *a, const Game *g)
 {
@@ -437,9 +447,11 @@ static void draw_detail(Canvas *c, App *a, int top, Game *g, Settings *s, const 
             cat(lab, game_buf(g) == BUF_2BUF ? " / 2-BUF" : " / 3-BUF");
         }
         draw_text_clip(c, &f->mono, M, ty, left - 60, lab, g->dev.manual_mode ? (a->dark_theme ? YEL : RED) : th.dim, 0);
-        if (g->dev.has_crash || g->dev.safe_state > 0 || g->dev.diag_kind >= DIAG_OOM_BOOT) {
+        if (g->dev.has_crash || g->dev.safe_state > 0 || diag_is_crash(g->dev.diag_kind)) {
             draw_text_clip(c, &f->mono, M, ty + 38, left - 60, "! CRASH DETECTED: PRESS TRIANGLE", RED, 0);
             if (g->dev.diag_advice[0]) draw_text_clip(c, &f->mono, M, ty + 72, left - 60, g->dev.diag_advice, a->dark_theme ? YEL : RED, 0);
+        } else if (g->dev.reg_deferred) {
+            draw_text_clip(c, &f->mono, M, ty + 38, left - 60, "EARLY DISPLAY BUFFERS DID NOT FIT THIS CONSOLE'S MEMORY: THE LATE PATH IS USED", th.dim, 0);
         }
     }
     Row r[10]; int ids[10]; int lock20 = settings_lock20(a, g), n = settings_rows(s, lock20, r, ids);
@@ -455,8 +467,10 @@ static void draw_detail(Canvas *c, App *a, int top, Game *g, Settings *s, const 
     ids[n - 1] = 7;
     int sel_i = n - 1;   // a->row is a row number (0..7): highlight where it is drawn
     for (int i = 0; i < n; i++) if (ids[i] == a->row) sel_i = i;
-    draw_rows(c, a, M + left, y, c->w - 2 * M - left, head, s->fg ? "60" : "30", s->fg ? "FROM 30" : "NATIVE", r, n, sel_i);
-    int crash = g && (g->dev.has_crash || g->dev.safe_state > 0 || g->dev.diag_kind >= DIAG_OOM_BOOT);   // its lines use that space
+    int noplug = g && g->installed && (g->testing || !s->fg);   // the card's rule: plugins.ini maps no plugin for it
+    const char *sub = noplug ? "NATIVE, PLUGIN NOT LOADED" : s->fg ? "FROM 30" : "NATIVE";
+    draw_rows(c, a, M + left, y, c->w - 2 * M - left, head, (s->fg && !noplug) ? "60" : "30", sub, r, n, sel_i);
+    int crash = g && (g->dev.has_crash || g->dev.safe_state > 0 || diag_is_crash(g->dev.diag_kind));   // its lines use that space
     if (!crash) draw_wrapped(c, &f->mono, M, c->h - FOOT - 156, 34, left - 60, 4, settings_row_guide(a->row, g != 0), th.dim, 0);
 }
 
@@ -470,7 +484,7 @@ static void draw_install(Canvas *c, App *a, int top)
     int dw = 390, tw = 450, pw = w - dw - tw - 2 * gap;
     fill_round(c, M, y, pw, 230, 22, (!a->turned_off && a->plugin_state == 1) ? YEL : RED);
     draw_text(c, &f->mono, M + 30, y + 56, "PLUGIN ON THIS CONSOLE", INK, 1);
-    const char *st_txt = a->turned_off ? "TURNED OFF" : states[a->plugin_state % 3];
+    const char *st_txt = a->turned_off ? "TURNED OFF" : a->plugin_state == 4 ? "NOT CHECKED" : states[a->plugin_state % 3];
     Face *st_face = text_width(&f->big, st_txt, -6) <= pw - 50 ? &f->big : &f->logo;
     draw_text_clip(c, st_face, M + 30, y + 190, pw - 50, st_txt, INK, -6);
 
@@ -497,9 +511,233 @@ static void draw_install(Canvas *c, App *a, int top)
     draw_text(c, &f->title, M, ly, "The app installs and updates the plugin automatically on startup. Cross repeats that if needed.", th.ink, 0);
     draw_text(c, &f->title, M, ly + 50, "Triangle: toggle full boot/API debug log. L2: toggle automatic network crash report upload to VPS.", th.ink, 0);
     draw_text(c, &f->title, M, ly + 100, "Circle: save /data/vcfg_report.txt and upload it to VPS (shows a 6-character #ID on screen).", th.ink, 0);
-    draw_text(c, &f->title, M, ly + 150, "R2 twice / Square: uninstall VCFG (plugins, settings; logs kept) from this console.", th.ink, 0);
+    draw_text(c, &f->title, M, ly + 150, "R2 twice / Square: uninstall VCFG and wipe all files in /data/bb_probe.", th.ink, 0);
     for (int i = 0; i < a->nlog; i++) draw_text(c, &f->mono, M, ly + 212 + i * 40, a->log[i], th.dim, 1);
     if (a->status[0]) draw_text(c, &f->mono, M, c->h - FOOT - 40, a->status, a->dark_theme ? YEL : INK, 1);
+}
+
+// ---- beta tab: one-button /data/bb_probe log archive upload ----
+static void draw_beta(Canvas *c, App *a, int top)
+{
+    Theme th = theme_of(a);
+    Fonts *f = a->f;
+    int y = top + 58, w = c->w - 2 * M, gap = 24;
+    int bw = 820, sw = w - bw - gap;
+
+    fill_round(c, M, y, bw, 230, 22, YEL);
+    draw_button(c, BTN_CROSS, M + 36, y + 52, 34, INK);
+    draw_text(c, &f->mono, M + 84, y + 62, "PRESS CROSS TO PACK & UPLOAD", INK, 1);
+    Face *bt_face = text_width(&f->logo, "BETA: SEND LOGS", -6) <= bw - 60 ? &f->logo : &f->title;
+    draw_text_clip(c, bt_face, M + 30, y + 188, bw - 60, "BETA: SEND LOGS", INK, -4);
+
+    int sx = M + bw + gap;
+    uint32_t sbg = a->beta_state > 0 ? BLUE : (a->beta_state < 0 ? RED : th.panel);
+    uint32_t sfg = a->beta_state != 0 ? (a->beta_state > 0 ? INK : CREAM) : th.ink;
+    fill_round(c, sx, y, sw, 230, 22, sbg);
+    if (a->beta_state == 0) dashed_rect(c, sx, y, sw, 230, 4, 14, th.div);
+    draw_text(c, &f->mono, sx + 30, y + 56, "UPLOAD STATUS", sfg, 1);
+    const char *idle_st = (a->beta_msg[0] && (starts_(a->beta_msg, "SENDING") || starts_(a->beta_msg, "PACKING")))
+                          ? a->beta_msg : "READY";
+    const char *big_st = a->beta_state > 0 ? "SENT OK" : (a->beta_state < 0 ? "ERROR" : idle_st);
+    Face *sf = text_width(&f->big, big_st, -6) <= sw - 60 ? &f->big : &f->logo;
+    draw_text_clip(c, sf, sx + 30, y + 170, sw - 60, big_st, sfg, -6);
+
+    char ep[96] = "VPS: ";
+    const char *thost = a->telemetry_host[0] ? a->telemetry_host : "62.60.230.108";
+    cat(ep, thost);
+    char pb[16]; itoa_(a->telemetry_port > 0 ? a->telemetry_port : 8765, pb);
+    cat(ep, ":"); cat(ep, pb);
+    if (a->beta_msg[0]) { cat(ep, "  |  "); cat(ep, a->beta_msg); }
+    draw_text_clip(c, &f->mono, sx + 30, y + 212, sw - 60, ep, a->beta_state != 0 ? sfg : th.dim, 0);
+
+    int ly = y + 292;
+    draw_text(c, &f->title, M, ly, "Packs /data/bb_probe logs into a single .zip archive and sends it directly to the beta server.", th.ink, 0);
+    draw_text(c, &f->title, M, ly + 42, "Includes: txt, scan, trace, boot, netpool, gvcache, gvw, evpack-*.bin, latest profile-*.bin.", th.ink, 0);
+    draw_text(c, &f->title, M, ly + 84, "Excludes: pairs-*.bin, old profile-*.bin, .old / .prev / duplicate files, and any personal data.", th.ink, 0);
+    draw_text(c, &f->title, M, ly + 126, "Shortcut: press L2 on 01 GAMES or CROSS here after closing a tested game.", th.ink, 0);
+
+    // Beta plugin self-update status bar (Triangle: check now, Circle: restore previous, Square: toggle never check)
+    int uy = ly + 150;
+    fill_round(c, M, uy, w, 122, 16, th.panel);
+    stroke_rect(c, M, uy, w, 122, 2, th.div);
+    const char *u_hdr = a->lang
+        ? (a->update_never_check ? "ОБНОВЛЕНИЯ ПЛАГИНА  |  АВТОПРОВЕРКА: НИКОГДА [SQUARE]"
+                                 : "ОБНОВЛЕНИЯ ПЛАГИНА  |  АВТОПРОВЕРКА: ВКЛ [SQUARE]")
+        : (a->update_never_check ? "PLUGIN UPDATES  |  AUTO-CHECK: NEVER [SQUARE]"
+                                 : "PLUGIN UPDATES  |  AUTO-CHECK: ON [SQUARE]");
+    draw_text_clip(c, &f->mono, M + 22, uy + 32, w - 44, u_hdr, a->dark_theme ? YEL : INK, 1);
+
+    // One line showing installed plugin version and previous version (+ manual rollback cue when .old exists)
+    char vline[192] = "";
+    const char *inst_v = a->upd_cur_ver[0] ? a->upd_cur_ver : (a->version[0] ? a->version : "?");
+    const char *prev_v = (a->upd_can_rollback && a->upd_prev_ver[0]) ? a->upd_prev_ver : (a->lang ? "НЕТ" : "NONE");
+    cat(vline, a->lang ? "УСТАНОВЛЕНО: " : "INSTALLED: ");
+    cat(vline, inst_v);
+    cat(vline, a->lang ? "  |  ПРЕДЫДУЩАЯ: " : "  |  PREVIOUS: ");
+    cat(vline, prev_v);
+    if (a->upd_can_rollback) {
+        cat(vline, a->lang ? "  |  [CIRCLE] ВЕРНУТЬ ПРЕДЫДУЩУЮ ВЕРСИЮ" : "  |  [CIRCLE] RESTORE PREVIOUS VERSION");
+    }
+    draw_text_clip(c, &f->mono, M + 22, uy + 68, w - 44, vline, th.ink, 1);
+
+    const char *u_def = a->lang
+        ? "Нажмите TRIANGLE для проверки обновлений вручную. Установка только с подтверждением."
+        : "Press TRIANGLE to check for beta plugin updates now. Installs only after you confirm.";
+    draw_text_clip(c, &f->mono, M + 22, uy + 104, w - 44, a->upd_msg[0] ? a->upd_msg : u_def, th.dim, 0);
+
+    // ENGSEL: the FG path (R2 here); the plugin reads fg_path from config-<CUSA>.ini once at the game start. PROPATH:
+    // the PS4 Pro follows the same setting (the old L2 Pro item is gone; pro_try in old files is ignored)
+    static const char *const fgp_line[3] = {
+        "[R2] FG PATH: AUTO  -  the plugin picks per game (new canvas path, classic 2.36 after a canvas failure)",
+        "[R2] FG PATH: NEW  -  always the new canvas path; no switch to classic 2.36 (low memory: FG off)",
+        "[R2] FG PATH: CLASSIC 2.36  -  classic 2.36 on every game where it can start" };
+    int fgp = (a->fg_path >= 0 && a->fg_path <= 2) ? a->fg_path : 0;
+    draw_text_clip(c, &f->mono, M, uy + 158, w, fgp_line[fgp], fgp ? (a->dark_theme ? YEL : RED) : th.dim, 1);
+    draw_text_clip(c, &f->mono, M, uy + 192, w,
+                   "R2 cycles AUTO / NEW / CLASSIC 2.36 for every game, from the next game start; it also clears paused PS4 Pro games.", th.dim, 0);
+    draw_text_clip(c, &f->mono, M, uy + 226, w,
+                   "PS4 Pro (experimental): AUTO tries NEW, then CLASSIC 2.36 by itself. Broken picture on Pro: choose CLASSIC 2.36.", th.dim, 0);
+    for (int i = 0; i < a->nlog && i < 2; i++) draw_text(c, &f->mono, M, uy + 272 + i * 34, a->log[i], th.dim, 1);
+    if (a->status[0]) draw_text(c, &f->mono, M, c->h - FOOT - 40, a->status, a->beta_state < 0 ? RED : (a->dark_theme ? YEL : INK), 1);
+}
+
+// ---- self-update modal prompt & progress screen (EN / RU) ----
+static void format_size_kb(uint32_t kb, char *out)
+{
+    char nb[16];
+    out[0] = 0;
+    if (kb >= 1024u) {
+        uint32_t mb10 = (kb * 10u + 512u) / 1024u;
+        itoa_((int)(mb10 / 10u), nb); cat(out, nb);
+        cat(out, ".");
+        itoa_((int)(mb10 % 10u), nb); cat(out, nb);
+        cat(out, " MB (");
+        itoa_((int)kb, nb); cat(out, nb);
+        cat(out, " KB)");
+    } else {
+        itoa_((int)kb, nb); cat(out, nb);
+        cat(out, " KB");
+    }
+}
+
+static void draw_update_prompt(Canvas *c, App *a, int top)
+{
+    Theme th = theme_of(a);
+    Fonts *f = a->f;
+    int ru = a->lang != 0;
+    int y = top + 58, w = c->w - 2 * M, h = c->h - FOOT - 58 - y;
+    if (h < 520) h = 520;
+
+    fill_round(c, M, y, w, h, 22, th.panel);
+    fill_round(c, M, y, w, 96, 22, YEL);
+    fill_rect(c, M, y + 74, w, 22, YEL);
+    draw_text_clip(c, &f->title, M + 34, y + 62, w - 68,
+                   ru ? "ДОСТУПНО ОБНОВЛЕНИЕ ПЛАГИНА (BETA)" : "BETA PLUGIN UPDATE AVAILABLE", INK, 0);
+
+    int bx = M + 34, bw = w - 68;
+    int col_w = (bw - 48) / 3;
+    int cy = y + 128;
+    uint32_t box_bg = a->dark_theme ? 0xFF11141Bu : 0xFFE4E2DAu;
+
+    const char *cur_v = a->upd_cur_ver[0] ? a->upd_cur_ver : (a->version[0] ? a->version : "?");
+    const char *new_v = a->upd_new_ver[0] ? a->upd_new_ver : "?";
+    char sz_str[40]; format_size_kb(a->upd_size_kb, sz_str);
+
+    // 3 info cards: Current Version, New Version, Download Size
+    const char *lbl[3] = {
+        ru ? "ТЕКУЩАЯ ВЕРСИЯ" : "CURRENT VERSION",
+        ru ? "НОВАЯ ВЕРСИЯ"   : "NEW VERSION",
+        ru ? "РАЗМЕР ЗАГРУЗКИ" : "DOWNLOAD SIZE"
+    };
+    const char *val[3] = { cur_v, new_v, sz_str };
+    for (int i = 0; i < 3; i++) {
+        int x = bx + i * (col_w + 24);
+        fill_round(c, x, cy, col_w, 132, 16, box_bg);
+        stroke_rect(c, x, cy, col_w, 132, 2, i == 1 ? YEL : th.div);
+        draw_text_clip(c, &f->mono, x + 22, cy + 40, col_w - 44, lbl[i], th.dim, 1);
+        draw_text_clip(c, &f->title, x + 22, cy + 98, col_w - 44, val[i], i == 1 ? (a->dark_theme ? YEL : RED) : th.ink, 0);
+    }
+
+    // Changelog box
+    int ly = cy + 160;
+    fill_round(c, bx, ly, bw, 156, 16, box_bg);
+    stroke_rect(c, bx, ly, bw, 156, 2, th.div);
+    draw_text_clip(c, &f->mono, bx + 22, ly + 38, bw - 44, ru ? "ИЗМЕНЕНИЯ:" : "CHANGES:", BLUE, 1);
+    const char *cl = ru ? (a->upd_changelog_ru[0] ? a->upd_changelog_ru : a->upd_changelog_en)
+                        : (a->upd_changelog_en[0] ? a->upd_changelog_en : a->upd_changelog_ru);
+    draw_wrapped(c, &f->title, bx + 22, ly + 88, 44, bw - 44, 2,
+                 (cl && cl[0]) ? cl : (ru ? "Обновление плагинов VCFG." : "VCFG plugin update."), th.ink, 0);
+
+    // Trust / manual rollback assurance line
+    int ny = ly + 186;
+    draw_text_clip(c, &f->mono, bx, ny, bw,
+                   ru ? "ПОДПИСАННОЕ ОБНОВЛЕНИЕ (ED25519 + SHA-256) - ОТКАТ ВРУЧНУЮ НА 06 BETA"
+                      : "SIGNED UPDATE (ED25519 + SHA-256) - RESTORE PREVIOUS VERSION ON 06 BETA", th.dim, 1);
+
+    // Three explicit action buttons on screen
+    int ay = ny + 36;
+    int btn_w = (bw - 48) / 3;
+    int btn_k[3] = { BTN_CROSS, BTN_CIRCLE, BTN_SQUARE };
+    uint32_t btn_bg[3] = { YEL, box_bg, box_bg };
+    uint32_t btn_fg[3] = { INK, th.ink, th.ink };
+    const char *btn_t[3] = {
+        ru ? "УСТАНОВИТЬ"   : "INSTALL UPDATE",
+        ru ? "ПОЗЖЕ"        : "LATER",
+        ru ? "НЕ ПРОВЕРЯТЬ" : "NEVER CHECK"
+    };
+    for (int i = 0; i < 3; i++) {
+        int x = bx + i * (btn_w + 24);
+        fill_round(c, x, ay, btn_w, 72, 14, btn_bg[i]);
+        if (i != 0) stroke_rect(c, x, ay, btn_w, 72, 2, th.div);
+        draw_button(c, btn_k[i], x + 24, ay + 36, 30, i == 0 ? INK : YEL);
+        draw_text_clip(c, &f->mono, x + 68, ay + 46, btn_w - 84, btn_t[i], btn_fg[i], 1);
+    }
+
+    Hint hh[] = {
+        { BTN_CROSS,  ru ? "УСТАНОВИТЬ"   : "INSTALL" },
+        { BTN_CIRCLE, ru ? "ПОЗЖЕ"        : "LATER" },
+        { BTN_SQUARE, ru ? "НЕ ПРОВЕРЯТЬ" : "NEVER CHECK" }
+    };
+    draw_footer(c, a, hh, 3);
+}
+
+// Safety net after an update: a game did not start right on the new plugins -> the rollback is OFFERED here
+// (CROSS restores the previous version, CIRCLE keeps the new one and is not asked again for this version + game).
+static void draw_health_prompt(Canvas *c, App *a, int top)
+{
+    Theme th = theme_of(a);
+    Fonts *f = a->f;
+    int y = top + 120, w = c->w - 2 * M, h = 420;
+    fill_round(c, M, y, w, h, 22, th.panel);
+    stroke_rect(c, M, y, w, h, 3, RED);
+    draw_text_clip(c, &f->title, M + 36, y + 72, w - 72, "THE UPDATED PLUGINS MAY HAVE BROKEN A GAME", a->dark_theme ? YEL : RED, 0);
+    draw_wrapped(c, &f->title, M + 36, y + 140, 44, w - 72, 3, a->upd_changelog_en, th.ink, 0);
+    char pv[96] = "PREVIOUS VERSION: ";
+    cat(pv, a->upd_prev_ver[0] ? a->upd_prev_ver : "?");
+    draw_text_clip(c, &f->mono, M + 36, y + 300, w - 72, pv, th.dim, 1);
+    Hint hh[] = { { BTN_CROSS, "RESTORE PREVIOUS VERSION" }, { BTN_CIRCLE, "KEEP THE UPDATE" } };
+    draw_footer(c, a, hh, 2);
+}
+
+static void draw_update_busy(Canvas *c, App *a, int top)
+{
+    Theme th = theme_of(a);
+    Fonts *f = a->f;
+    int ru = a->lang != 0;
+    int y = top + 140, w = c->w - 2 * M, h = 300;
+    fill_round(c, M, y, w, h, 22, th.panel);
+    stroke_rect(c, M, y, w, h, 3, YEL);
+    draw_text_clip(c, &f->title, M + 36, y + 72, w - 72,
+                   ru ? "ОБНОВЛЕНИЕ ПЛАГИНА..." : "UPDATING PLUGIN...", a->dark_theme ? YEL : INK, 0);
+    draw_text_clip(c, &f->mono, M + 36, y + 132, w - 72,
+                   a->upd_msg[0] ? a->upd_msg : (ru ? "ПОДОЖДИТЕ..." : "PLEASE WAIT..."), th.ink, 1);
+    int pct = a->upd_pct < 0 ? 0 : (a->upd_pct > 100 ? 100 : a->upd_pct);
+    int bx = M + 36, bw = w - 72, by = y + 186, bh = 36;
+    fill_round(c, bx, by, bw, bh, 10, a->dark_theme ? 0xFF11141Bu : 0xFFE4E2DAu);
+    if (pct > 0) fill_round(c, bx, by, (bw * pct) / 100, bh, 10, YEL);
+    stroke_rect(c, bx, by, bw, bh, 2, th.div);
+    draw_text_clip(c, &f->mono, M + 36, y + 264, w - 72,
+                   ru ? "НЕ ВЫКЛЮЧАЙТЕ КОНСОЛЬ" : "DO NOT POWER OFF THE CONSOLE", th.dim, 1);
 }
 
 // ---- developer compatibility tab & expandable crash advisor ----
@@ -568,7 +806,7 @@ static void draw_dev_expanded(Canvas *c, App *a, int top, Game *g, DevCfg *d)
     Fonts *f = a->f;
     int y = top + 58, w = c->w - 2 * M, h = 756;
     uint32_t sub_box = a->dark_theme ? 0xFF11141Bu : 0xFFE4E2DAu;
-    int has_issue = !d->rec_applied && (d->diag_kind >= DIAG_OOM_BOOT || d->has_crash || d->safe_state > 0 || d->rec_mask != 0);
+    int has_issue = !d->rec_applied && (diag_is_crash(d->diag_kind) || d->has_crash || d->safe_state > 0 || d->rec_mask != 0);
     uint32_t adv_col = has_issue ? RED : ((d->rec_applied || d->diag_kind == DIAG_OK) ? BLUE : th.div);
 
     fill_round(c, M, y, w, h, 22, th.panel);
@@ -708,7 +946,7 @@ static void draw_dev(Canvas *c, App *a, int top)
 
     // ---- Block 2: Crash & Log Advisor Box (y+142 .. y+482, height 340) ----
     int ay = y + 142, ah = 340;
-    int has_issue = !d->rec_applied && (d->diag_kind >= DIAG_OOM_BOOT || d->has_crash || d->safe_state > 0 || d->rec_mask != 0);
+    int has_issue = !d->rec_applied && (diag_is_crash(d->diag_kind) || d->has_crash || d->safe_state > 0 || d->rec_mask != 0);
     uint32_t adv_border = has_issue ? RED : ((d->rec_applied || d->diag_kind == DIAG_OK) ? BLUE : th.div);
     fill_round(c, M, ay, lw, ah, 18, th.panel);
     stroke_rect(c, M, ay, lw, ah, 3, adv_border);
@@ -719,7 +957,7 @@ static void draw_dev(Canvas *c, App *a, int top)
     draw_text_clip(c, &f->mono, M + 18, ay + 29, iw, adv_hdr,
                    has_issue || d->rec_applied || d->diag_kind == DIAG_OK ? CREAM : th.ink, 1);
 
-    static const char *st_names[3] = { "0 (EARLY)", "1 (DEFER)", "2 (SAFE)" };
+    static const char *st_names[3] = { "0 (NORMAL)", "1 (DEFER)", "2 (SAFE)" };
     char st_line[64] = "BOOT: ";
     cat(st_line, st_names[d->safe_state >= 0 && d->safe_state <= 2 ? d->safe_state : 0]);
     cat(st_line, d->manual_mode ? " | MODE: CUSTOM" : " | MODE: AUTO");
@@ -798,10 +1036,22 @@ void app_draw(Canvas *c, App *a)
     Theme th = theme_of(a);
     fill_rect(c, 0, 0, c->w, c->h, th.bg);
     int top = draw_header(c, a);
+    if (a->upd_busy) {
+        draw_update_busy(c, a, top);
+        return;
+    }
+    if (a->upd_prompt == 2) {
+        draw_health_prompt(c, a, top);
+        return;
+    }
+    if (a->upd_prompt) {
+        draw_update_prompt(c, a, top);
+        return;
+    }
     if (a->tab == TAB_GAMES && !a->detail) {
         draw_games(c, a, top);
-        Hint h[] = { { BTN_LR, "BROWSE" }, { BTN_CROSS, "TOGGLE" }, { BTN_TRIANGLE, "SETTINGS" }, { BTN_SQUARE, "LAUNCH GAME" } };
-        draw_footer(c, a, h, 4);
+        Hint h[] = { { BTN_LR, "BROWSE" }, { BTN_CROSS, "TOGGLE" }, { BTN_TRIANGLE, "SETTINGS" }, { BTN_SQUARE, "LAUNCH GAME" }, { BTN_L2, "BETA: SEND LOGS" } };
+        draw_footer(c, a, h, 5);
     } else if (a->tab == TAB_GAMES) {
         Game *g = &a->games[a->sel];
         char head[64] = "SETTINGS / "; cat(head, g->id);
@@ -826,7 +1076,7 @@ void app_draw(Canvas *c, App *a)
         else menu_combo_name(a->menu_combo, r[3].value, (int)sizeof(r[3].value));
         (void)s;
         draw_rows(c, a, M + 520, top + 58, c->w - 2 * M - 520, "PERFORMANCE OVERLAY", "60", "GAME 30 / GPU 1.7 MS", r, 4, a->row);
-        draw_text(c, a->f->mono.ttf ? &a->f->mono : &a->f->mono, M, top + 120, "SHOWS GAME FPS,", th.ink, 1);
+        draw_text(c, &a->f->mono, M, top + 120, "SHOWS GAME FPS,", th.ink, 1);
         draw_text(c, &a->f->mono, M, top + 162, "FRAMES ON SCREEN", th.ink, 1);
         draw_text(c, &a->f->mono, M, top + 204, "AND GPU TIME", th.ink, 1);
         if (a->rec) {
@@ -844,6 +1094,20 @@ void app_draw(Canvas *c, App *a)
         draw_dev(c, a, top);
         Hint h[] = { { BTN_LR, "CHANGE" }, { BTN_CIRCLE, a->dev_expand ? "BACK" : "ADVISOR" }, { BTN_R2, "APPLY FIX" }, { BTN_TRIANGLE, "RESET" }, { BTN_CROSS, "SAVE" }, { BTN_SQUARE, "LAUNCH" } };
         draw_footer(c, a, h, 6);
+    } else if (a->tab == TAB_BETA) {
+        draw_beta(c, a, top);
+        Hint h[7];
+        int nh = 0;
+        h[nh++] = (Hint){ BTN_CROSS, "BETA: SEND LOGS" };
+        h[nh++] = (Hint){ BTN_TRIANGLE, a->lang ? "ПРОВЕРИТЬ ОБНОВЛЕНИЕ" : "CHECK UPDATE" };
+        if (a->upd_can_rollback) {
+            h[nh++] = (Hint){ BTN_CIRCLE, a->lang ? "ВЕРНУТЬ ПРЕДЫДУЩУЮ" : "RESTORE PREVIOUS" };
+        }
+        h[nh++] = (Hint){ BTN_SQUARE, a->lang ? (a->update_never_check ? "АВТОПРОВЕРКА: НЕТ" : "АВТОПРОВЕРКА: ВКЛ")
+                                              : (a->update_never_check ? "AUTO-CHECK: NEVER" : "AUTO-CHECK: ON") };
+        h[nh++] = (Hint){ BTN_R2, a->fg_path == 1 ? "FG PATH: NEW" : a->fg_path == 2 ? "FG PATH: CLASSIC" : "FG PATH: AUTO" };
+        h[nh++] = (Hint){ BTN_LR, "TABS (L1/R1)" };
+        draw_footer(c, a, h, nh);
     } else {
         draw_install(c, a, top);
         Hint h[] = { { BTN_CROSS, "INSTALL" }, { BTN_SQUARE, "TURN OFF" }, { BTN_R2, "WIPE ALL" }, { BTN_TRIANGLE, "DEBUG LOG" }, { BTN_L2, "NET SEND" }, { BTN_CIRCLE, "REPORT" } };
@@ -888,6 +1152,18 @@ static void rec_finish(App *a)
 int app_input(App *a, uint32_t b)
 {
     int armed = a->clean_armed; a->clean_armed = 0;   // any other button cancels the delete confirmation
+    if (a->upd_busy) return ACT_NONE;
+    if (a->upd_prompt == 2) {   // safety net: the user decides, nothing is rolled back silently
+        if (b & PAD_CROSS) { a->upd_prompt = 0; return ACT_UPDATE_ROLLBACK; }
+        if (b & PAD_CIRCLE) { a->upd_prompt = 0; return ACT_UPDATE_HEALTH_KEEP; }
+        return ACT_NONE;
+    }
+    if (a->upd_prompt) {   // modal update prompt: explicit user choice only (no silent install)
+        if (b & PAD_CROSS) return ACT_UPDATE_INSTALL;
+        if (b & PAD_CIRCLE) { a->upd_prompt = 0; return ACT_UPDATE_DECLINE; }
+        if (b & PAD_SQUARE) { a->upd_prompt = 0; a->update_never_check = 1; return ACT_UPDATE_NEVER; }
+        return ACT_NONE;
+    }
     if (a->rec) {   // recording the hotkey: Cross saves, Circle cancels, the rest belongs to the recording
         if (b & PAD_CROSS) rec_finish(a);
         else if (b & PAD_CIRCLE) { a->rec = 0; a->rec_peak = 0; a->rec_prev = 0; set_msg(a, "CANCELLED."); }
@@ -901,7 +1177,16 @@ int app_input(App *a, uint32_t b)
         if (b & PAD_RIGHT && a->sel + 1 < a->ngames) a->sel++;
         if (b & PAD_CROSS && a->ngames && a->games[a->sel].installed) { a->games[a->sel].s.fg = !a->games[a->sel].s.fg; a->dirty = 1; }
         if (b & PAD_TRIANGLE && a->ngames) { a->detail = 1; a->row = 0; }
+        if (b & PAD_L2) { a->tab = TAB_BETA; return ACT_BETA_SEND; }
         if (b & PAD_SQUARE) return a->ngames ? ACT_LAUNCH : ACT_SAVE_EXIT;
+        return ACT_NONE;
+    }
+    if (a->tab == TAB_BETA) {
+        if (b & PAD_CROSS) return ACT_BETA_SEND;
+        if (b & PAD_TRIANGLE) return ACT_UPDATE_CHECK;
+        if ((b & PAD_CIRCLE) && a->upd_can_rollback) return ACT_UPDATE_ROLLBACK;
+        if (b & PAD_SQUARE) return ACT_UPDATE_TOGGLE_NEVER;
+        if (b & PAD_R2) return ACT_FG_PATH_CYCLE;    // ENGSEL: FG path AUTO -> NEW -> CLASSIC 2.36
         return ACT_NONE;
     }
     Settings *s = a->tab == TAB_GAMES ? &a->games[a->sel].s : &a->defaults;
@@ -999,7 +1284,7 @@ int app_input(App *a, uint32_t b)
     if (a->tab == TAB_OVERLAY && a->row == 3 && (b & PAD_CROSS)) { a->rec = 1; a->rec_prev = a->rec_peak = 0; set_msg(a, ""); }
     if (b & PAD_CIRCLE) { a->detail = 0; return ACT_SAVE; }
     if (a->tab == TAB_DEFAULTS && (b & PAD_CROSS)) {
-        for (int i = 0; i < a->ngames; i++) if (!a->games[i].testing && !a->games[i].experimental) a->games[i].s = a->defaults;
+        for (int i = 0; i < a->ngames; i++) if (!a->games[i].testing) a->games[i].s = a->defaults;
         a->dirty = 1;
     }
     return ACT_NONE;

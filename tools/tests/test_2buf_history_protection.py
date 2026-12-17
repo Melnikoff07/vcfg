@@ -224,6 +224,13 @@ static int g_safe_never = 0;
 static long g_low_sub2mb_end = 0;
 static size_t g_gpu_sz = GPU_SZ_BASE;
 static int g_work_garlic = 0;
+static int g_canvas_mode = 0;
+static int canvas_release_blocked(void) {{ return 0; }}
+static void canvas_forget_pool(void) {{ }}
+static void canvas_invalidate(void) {{ }}
+#define CV_POOL_BYTES 0u
+#define CV_CTL_BYTES 0u
+#define CV_LIMIT (37u << 20)
 
 static void *g_pre_gpu = NULL;
 static void *g_pre_work = NULL;
@@ -513,6 +520,7 @@ static int snprintf(char *b, size_t n, const char *fmt, ...) {{ (void)n; if (b &
 static void cfg_reload_from_disk(int force) {{ (void)force; }}
 static void safe_marker(int v) {{ (void)v; }}
 static int sceKernelUnlink(const char *p) {{ (void)p; return 0; }}
+static int sceKernelRename(const char *a, const char *b) {{ (void)a; (void)b; return 0; }}
 static void safe_try_activate(uint32_t h) {{ (void)h; }}
 static void safe_refuse(const char *r) {{ (void)r; }}
 static int sceKernelIsNeoMode(void) {{ return 0; }}

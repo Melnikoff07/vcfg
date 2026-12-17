@@ -136,10 +136,15 @@ static int g_gv_neo = 0;
 #define PROT_GPU_READ 0x10
 #define GV_MC_MAX     64u
 typedef struct { uintptr_t s, e; int32_t prot; } mrange_t;
-static mrange_t g_mc[GV_MC_MAX];
-static uint32_t g_mcn = 0, g_mq = 0, g_mq_fail = 0;
+typedef struct { mrange_t e[GV_MC_MAX]; uint32_t n; } mcache_t;
+static mcache_t g_mcw, g_mcc;
+#define g_mcn g_mcw.n
+static uint32_t g_mq = 0, g_mq_fail = 0;
+#define GV_VQ_FIND_NEXT 1
+static uint32_t g_mc_calls = 0, g_mq_gap = 0; static uint64_t g_mq_us = 0; static int g_vq_next = 0;
+static uint64_t sceKernelGetProcessTime(void) { return 0; }
 '''
-    + extract_gv_fn("mem_ok")
+    + extract_gv_fn("mem_okc") + "static int mem_ok(uintptr_t a, size_t n, int32_t need) { return mem_okc(&g_mcw, a, n, need); }\n"
     + "\n"
     + extract_gv_fn("mk_t_target")
     + r'''
